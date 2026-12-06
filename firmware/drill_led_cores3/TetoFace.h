@@ -63,23 +63,29 @@ class TetoFace {
   static constexpr int kHeight = 240;
   static constexpr uint16_t kSkin = 0xff9a;
   static constexpr uint16_t kHair = 0xb066;
-  static constexpr uint16_t kInk = 0x5908;
   static constexpr uint16_t kBlush = 0xeacf;
 
   struct Point { int x; int y; };
-  static constexpr Point kFringe[] = {
-      {0, 76}, {34, 110}, {95, 56}, {153, 105},
-      {207, 53}, {253, 96}, {319, 46},
+  struct FringePoint {
+    int x;
+    int y;
+    int bendFromPrevious;  // Vertical offset from the straight edge at its midpoint.
+  };
+  static constexpr FringePoint kFringe[] = {
+      {0, 48, 0}, {47, 112, 9}, {105, 49, 5}, {169, 105, -8},
+      {218, 43, 7}, {263, 103, -7}, {319, 39, 9},
   };
 
   int fringeAt(int x) const {
     for (size_t i = 1; i < sizeof(kFringe) / sizeof(kFringe[0]); ++i) {
-      const Point a = kFringe[i - 1];
-      const Point b = kFringe[i];
+      const auto &a = kFringe[i - 1];
+      const auto &b = kFringe[i];
       if (x <= b.x) {
-        const float progress = static_cast<float>(x - a.x) / (b.x - a.x);
-        const float eased = progress * progress * (3.0f - 2.0f * progress);
-        return a.y + static_cast<int>((b.y - a.y) * eased);
+        const int width = b.x - a.x;
+        const int offset = x - a.x;
+        const int rise = (b.y - a.y) * offset * width;
+        const int bend = 4 * b.bendFromPrevious * offset * (width - offset);
+        return a.y + (rise + bend) / (width * width);
       }
     }
     return kFringe[sizeof(kFringe) / sizeof(kFringe[0]) - 1].y;
@@ -130,21 +136,21 @@ class TetoFace {
     switch (style) {
       case 0: break;
       case 1:
-        target.fillEllipse(160, 190, 17, 12, kInk);
+        target.fillEllipse(160, 190, 17, 12, kBlush);
         target.fillRect(141, 176, 39, 11, kSkin);
         break;
       case 2:
-        target.fillEllipse(160, 190, 12, 15, kInk);
+        target.fillEllipse(160, 190, 12, 15, kBlush);
         break;
       case 3:
-        curve(target, {145, 184}, {159, 205}, {175, 184}, 3, kInk);
+        curve(target, {145, 184}, {159, 205}, {175, 184}, 3, kBlush);
         break;
       case 4:
-        target.fillRoundRect(147, 187, 27, 6, 3, kInk);
+        target.fillRoundRect(147, 187, 27, 6, 3, kBlush);
         break;
       case 5:
-        curve(target, {143, 185}, {150, 203}, {160, 188}, 3, kInk);
-        curve(target, {160, 188}, {170, 203}, {177, 185}, 3, kInk);
+        curve(target, {143, 185}, {150, 203}, {160, 188}, 3, kBlush);
+        curve(target, {160, 188}, {170, 203}, {177, 185}, 3, kBlush);
         break;
     }
   }
