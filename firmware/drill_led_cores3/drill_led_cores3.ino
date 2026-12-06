@@ -56,15 +56,26 @@ void loadSong() {
   }
 }
 
+void setPlaying(bool active) {
+  if (playing != active) {
+    playing = active;
+    const uint32_t now = millis();
+    face.setMusicPlaying(active, now);
+    if (!active) {
+      lastExpressionAt = millis();
+    }
+  }
+}
+
 void startSong() {
-  playing = songSamples && M5.Speaker.begin() && M5.Speaker.playRaw(songSamples, songSampleCount,
-      kSongSampleRate, false, 1, kMusicChannel, true);
+  setPlaying(songSamples && M5.Speaker.begin() && M5.Speaker.playRaw(songSamples,
+      songSampleCount, kSongSampleRate, false, 1, kMusicChannel, true));
   Serial.println(playing ? "Song playing from start" : "Song unavailable");
 }
 
 void stopSong() {
   M5.Speaker.stop(kMusicChannel);
-  playing = false;
+  setPlaying(false);
   Serial.println("Song stopped");
 }
 
@@ -119,16 +130,16 @@ void loop() {
   }
 
   if (playing && !M5.Speaker.isPlaying(kMusicChannel)) {
-    playing = false;
+    setPlaying(false);
     Serial.println("Song complete");
   }
 
   if (command == '?') {
-    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u; gaze: %d,%d\n",
+    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u; gaze: %d,%d; note: %u\n",
                   M5.Display.width(), M5.Display.height(),
                   M5.Display.touch() ? "available" : "unavailable",
                   static_cast<unsigned>(songSampleCount), face.expression(),
-                  face.gazeX(), face.gazeY());
+                  face.gazeX(), face.gazeY(), face.noteFrame());
   }
 
   if (filling && now - lastStepAt >= kStepIntervalMs) {
@@ -140,10 +151,15 @@ void loop() {
       Serial.println("Red fill complete (140/140)");
     }
   }
-  if (now - lastExpressionAt >= kExpressionIntervalMs) {
-    lastExpressionAt = now;
-    face.changeExpression();
+  const uint32_t faceNow = millis();
+  if (playing) {
+    face.updateMusicNote(faceNow);
+  } else {
+    if (faceNow - lastExpressionAt >= kExpressionIntervalMs) {
+      face.changeExpression();
+      lastExpressionAt = millis();
+    }
+    face.updateGaze(faceNow);
   }
-  face.updateGaze(now);
   delay(1);
 }

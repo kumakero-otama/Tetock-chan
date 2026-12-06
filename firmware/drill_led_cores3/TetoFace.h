@@ -57,6 +57,29 @@ class TetoFace {
     }
   }
 
+  void setMusicPlaying(bool playing, uint32_t now) {
+    if (playing == (noteFrame_ != 0)) {
+      return;
+    }
+    noteFrame_ = playing ? 1 : 0;
+    lastMusicFrameAt_ = now;
+    if (!playing) {
+      saccadeInProgress_ = false;
+      nextGazeAt_ = now + 1100;
+    }
+    redrawMusicNote();
+  }
+
+  void updateMusicNote(uint32_t now) {
+    if (now - lastMusicFrameAt_ >= 500) {
+      lastMusicFrameAt_ = now;
+      noteFrame_ = 3 - noteFrame_;
+      redrawMusicNote();
+    }
+  }
+
+  unsigned noteFrame() const { return noteFrame_; }
+
   unsigned expression() const { return expression_; }
   int gazeX() const { return gaze_.x; }
   int gazeY() const { return gaze_.y; }
@@ -75,8 +98,8 @@ class TetoFace {
     int bendFromPrevious;  // Vertical offset from the straight edge at its midpoint.
   };
   static constexpr FringePoint kFringe[] = {
-      {0, 48, 0}, {47, 112, 9}, {105, 49, 5}, {169, 105, -8},
-      {218, 43, 7}, {263, 103, -7}, {319, 39, 9},
+      {0, 113, 0}, {107, 28, 19}, {160, 112, 15},
+      {208, 25, 17}, {319, 107, 19},
   };
 
   int fringeAt(int x) const {
@@ -110,6 +133,35 @@ class TetoFace {
   void drawHair(lgfx::LGFXBase &target) {
     for (int x = 0; x < kWidth; ++x) {
       target.drawFastVLine(x, 0, fringeAt(x) + 1, kHair);
+    }
+  }
+
+  void redrawMusicNote() {
+    // This region sits entirely inside the outward-swept right lock.
+    constexpr int left = 272;
+    constexpr int top = 8;
+    constexpr int width = 42;
+    constexpr int height = 39;
+    auto &target = drawTarget();
+    target.startWrite();
+    target.fillRect(left, top, width, height, kHair);
+    if (noteFrame_ == 1) {
+      target.fillEllipse(286, 37, 7, 5, TFT_BLACK);
+      target.fillRect(290, 15, 4, 22, TFT_BLACK);
+      curve(target, {292, 15}, {295, 23}, {302, 23}, 2, TFT_BLACK);
+    } else if (noteFrame_ == 2) {
+      target.fillEllipse(282, 38, 6, 4, TFT_BLACK);
+      target.fillEllipse(299, 34, 6, 4, TFT_BLACK);
+      target.fillRect(285, 18, 4, 20, TFT_BLACK);
+      target.fillRect(302, 14, 4, 20, TFT_BLACK);
+      target.fillTriangle(285, 18, 305, 13, 305, 19, TFT_BLACK);
+      target.fillTriangle(285, 18, 305, 19, 285, 24, TFT_BLACK);
+    }
+    target.endWrite();
+    if (buffered_) {
+      M5.Display.setClipRect(left, top, width, height);
+      canvas_.pushSprite(0, 0);
+      M5.Display.clearClipRect();
     }
   }
 
@@ -169,5 +221,7 @@ class TetoFace {
   Point nextGaze_{0, 0};
   uint32_t nextGazeAt_ = 0;
   bool saccadeInProgress_ = false;
+  unsigned noteFrame_ = 0;
+  uint32_t lastMusicFrameAt_ = 0;
   unsigned expression_ = 0;  // Alternate eyes, mouth, and cheeks are bits 0, 1, and 2.
 };
