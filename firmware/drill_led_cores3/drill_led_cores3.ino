@@ -1,6 +1,7 @@
 #include <Adafruit_NeoPixel.h>
 #include <M5StackChan.h>
 #include <esp_partition.h>
+#include <esp_random.h>
 
 #include "TetoFace.h"
 
@@ -16,6 +17,11 @@ constexpr uint32_t kHeadTurnIntervalMs = 1000;
 constexpr int kUpwardPitch = 100;  // Motion angles are in tenths of a degree.
 constexpr int kHeadTurn = 80;
 constexpr int kHeadSpeed = 350;
+constexpr int kIdleYawLimit = 120;
+constexpr int kIdlePitchMin = 70;
+constexpr int kIdlePitchMax = 170;
+constexpr uint32_t kIdleHeadMinMs = 5000;
+constexpr uint32_t kIdleHeadMaxMs = 10000;
 
 TetoFace face;
 uint32_t lastExpressionAt = 0;
@@ -29,6 +35,8 @@ esp_partition_mmap_handle_t songMapping;
 bool playing = false;
 uint32_t lastHeadTurnAt = 0;
 int headYawTarget = 0;
+int headPitchTarget = kUpwardPitch;
+uint32_t idleHeadIntervalMs = kIdleHeadMinMs;
 
 uint32_t wavUint32(const uint8_t *bytes) {
   return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
@@ -62,16 +70,43 @@ void loadSong() {
   }
 }
 
+void moveHead(int yaw, int pitch) {
+  headYawTarget = yaw;
+  headPitchTarget = pitch;
+  M5StackChan.Motion.move(yaw, pitch, kHeadSpeed);
+}
+
+void scheduleIdleHeadTurn() {
+  lastHeadTurnAt = millis();
+  idleHeadIntervalMs = kIdleHeadMinMs +
+                       esp_random() % (kIdleHeadMaxMs - kIdleHeadMinMs + 1);
+}
+
+void updateIdleHead(uint32_t now) {
+  if (now - lastHeadTurnAt < idleHeadIntervalMs) {
+    return;
+  }
+  int yaw = static_cast<int>(esp_random() % (2 * kIdleYawLimit + 1)) - kIdleYawLimit;
+  // Avoid choosing nearly the same yaw on consecutive idle turns.
+  if (abs(yaw - headYawTarget) < 40) {
+    yaw += headYawTarget > 0 ? -80 : 80;
+  }
+  const int pitch = kIdlePitchMin +
+                    static_cast<int>(esp_random() % (kIdlePitchMax - kIdlePitchMin + 1));
+  moveHead(yaw, pitch);
+  scheduleIdleHeadTurn();
+}
+
 void setPlaying(bool active) {
   if (playing != active) {
     playing = active;
     const uint32_t now = millis();
     face.setMusicPlaying(active, now);
+    moveHead(0, kUpwardPitch);
     if (active) {
-      lastHeadTurnAt = now;
+      lastHeadTurnAt = millis();
     } else {
-      headYawTarget = 0;
-      M5StackChan.Motion.move(headYawTarget, kUpwardPitch, kHeadSpeed);
+      scheduleIdleHeadTurn();
       lastExpressionAt = millis();
     }
   }
@@ -103,7 +138,7 @@ void setup() {
   M5StackChan.begin();
   M5StackChan.Motion.setAutoTorqueReleaseEnabled(false);
   M5StackChan.Motion.setTorqueEnabled(true);
-  M5StackChan.Motion.move(0, kUpwardPitch, kHeadSpeed);
+  moveHead(0, kUpwardPitch);
   M5.Speaker.setVolume(96);
   loadSong();
   pixels.begin();
@@ -113,6 +148,7 @@ void setup() {
 
   M5.Display.setRotation(1);
   face.begin();
+  scheduleIdleHeadTurn();
   lastExpressionAt = millis();
 }
 
@@ -147,8 +183,8 @@ void loop() {
 
   if (command == 'M') {
     const auto angles = M5StackChan.Motion.getCurrentAngles();
-    Serial.printf("Head yaw: %d; pitch: %d; yaw target: %d\n",
-                  angles.x, angles.y, headYawTarget);
+    Serial.printf("Head yaw: %d; pitch: %d; yaw target: %d; pitch target: %d\n",
+                  angles.x, angles.y, headYawTarget, headPitchTarget);
   }
 
   if (command == '?') {
@@ -177,6 +213,7 @@ void loop() {
       M5StackChan.Motion.moveYaw(headYawTarget, kHeadSpeed);
     }
   } else {
+    updateIdleHead(faceNow);
     if (faceNow - lastExpressionAt >= kExpressionIntervalMs) {
       face.changeExpression();
       lastExpressionAt = millis();
