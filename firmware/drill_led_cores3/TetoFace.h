@@ -17,9 +17,12 @@ class TetoFace {
   }
 
   void changeExpression() {
-    // 3 eyes x 6 mouths x 2 cheek styles, excluding the previous combination.
-    expression_ = (expression_ + 1 + esp_random() % 35) % 36;
-    draw();
+    // Each of the remaining three parts has a default and an alternate.
+    const unsigned selected = esp_random() % 5 == 0 ? 1 + esp_random() % 7 : 0;
+    if (selected != expression_) {
+      expression_ = selected;
+      draw();
+    }
   }
 
   void updateGaze(uint32_t now) {
@@ -110,52 +113,24 @@ class TetoFace {
     }
   }
 
-  void drawEye(lgfx::LGFXBase &target, int x, unsigned style) {
+  void drawEye(lgfx::LGFXBase &target, int x) {
     x += gaze_.x;
     const int y = 142 + gaze_.y;
-    switch (style) {
-      case 0:
-        target.fillRoundRect(x - 10, y - 16, 20, 32, 10, TFT_BLACK);
-        break;
-      case 1:
-        curve(target, {x - 14, y + 4}, {x, y - 16}, {x + 14, y + 4}, 3, TFT_BLACK);
-        break;
-      case 2:
-        curve(target, {x - 14, y - 3}, {x, y + 17}, {x + 14, y - 3}, 3, TFT_BLACK);
-        break;
+    if (expression_ & 1) {
+      curve(target, {x - 14, y + 4}, {x, y - 16}, {x + 14, y + 4}, 3, TFT_BLACK);
+    } else {
+      target.fillRoundRect(x - 10, y - 16, 20, 32, 10, TFT_BLACK);
     }
   }
 
   void drawEyes(lgfx::LGFXBase &target) {
-    const unsigned style = expression_ % 3;
-    drawEye(target, 80, style);
-    drawEye(target, 240, style);
+    drawEye(target, 80);
+    drawEye(target, 240);
   }
 
-  void drawMouth(lgfx::LGFXBase &target, unsigned style) {
-    switch (style) {
-      case 0: break;
-      case 1:
-        target.fillEllipse(160, 190, 17, 12, TFT_BLACK);
-        target.fillEllipse(160, 190, 14, 9, kSkin);
-        target.fillRect(141, 176, 39, 10, kSkin);
-        target.fillRoundRect(144, 186, 33, 3, 1, TFT_BLACK);
-        break;
-      case 2:
-        target.fillEllipse(160, 190, 12, 15, TFT_BLACK);
-        target.fillEllipse(160, 190, 9, 12, kSkin);
-        break;
-      case 3:
-        curve(target, {145, 184}, {159, 205}, {175, 184}, 3, TFT_BLACK);
-        break;
-      case 4:
-        target.fillRoundRect(147, 187, 27, 6, 3, TFT_BLACK);
-        break;
-      case 5:
-        curve(target, {143, 185}, {150, 203}, {160, 188}, 3, TFT_BLACK);
-        curve(target, {160, 188}, {170, 203}, {177, 185}, 3, TFT_BLACK);
-        break;
-    }
+  void drawMouth(lgfx::LGFXBase &target) {
+    curve(target, {143, 185}, {150, 203}, {160, 188}, 3, TFT_BLACK);
+    curve(target, {160, 188}, {170, 203}, {177, 185}, 3, TFT_BLACK);
   }
 
   void drawCheek(lgfx::LGFXBase &target, int x) {
@@ -175,8 +150,10 @@ class TetoFace {
     target.fillScreen(kSkin);
     drawHair(target);
     drawEyes(target);
-    drawMouth(target, expression_ / 3 % 6);
-    if (expression_ >= 18) {
+    if (expression_ & 2) {
+      drawMouth(target);
+    }
+    if (expression_ & 4) {
       drawCheek(target, 57);
       drawCheek(target, 263);
     }
@@ -192,5 +169,5 @@ class TetoFace {
   Point nextGaze_{0, 0};
   uint32_t nextGazeAt_ = 0;
   bool saccadeInProgress_ = false;
-  unsigned expression_ = 24;  // Open eyes, round mouth, and cheek marks.
+  unsigned expression_ = 0;  // Alternate eyes, mouth, and cheeks are bits 0, 1, and 2.
 };

@@ -11,7 +11,7 @@ constexpr uint32_t kStepIntervalMs = 25;
 constexpr uint8_t kMusicChannel = 0;
 constexpr uint32_t kSongSampleRate = 24000;
 constexpr size_t kWavHeaderSize = 44;
-constexpr uint32_t kExpressionIntervalMs = 3500;
+constexpr uint32_t kExpressionIntervalMs = 5000;
 
 TetoFace face;
 uint32_t lastExpressionAt = 0;
