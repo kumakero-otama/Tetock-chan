@@ -136,21 +136,24 @@ class TetoFace {
     switch (style) {
       case 0: break;
       case 1:
-        target.fillEllipse(160, 190, 17, 12, kBlush);
-        target.fillRect(141, 176, 39, 11, kSkin);
+        target.fillEllipse(160, 190, 17, 12, TFT_BLACK);
+        target.fillEllipse(160, 190, 14, 9, kSkin);
+        target.fillRect(141, 176, 39, 10, kSkin);
+        target.fillRoundRect(144, 186, 33, 3, 1, TFT_BLACK);
         break;
       case 2:
-        target.fillEllipse(160, 190, 12, 15, kBlush);
+        target.fillEllipse(160, 190, 12, 15, TFT_BLACK);
+        target.fillEllipse(160, 190, 9, 12, kSkin);
         break;
       case 3:
-        curve(target, {145, 184}, {159, 205}, {175, 184}, 3, kBlush);
+        curve(target, {145, 184}, {159, 205}, {175, 184}, 3, TFT_BLACK);
         break;
       case 4:
-        target.fillRoundRect(147, 187, 27, 6, 3, kBlush);
+        target.fillRoundRect(147, 187, 27, 6, 3, TFT_BLACK);
         break;
       case 5:
-        curve(target, {143, 185}, {150, 203}, {160, 188}, 3, kBlush);
-        curve(target, {160, 188}, {170, 203}, {177, 185}, 3, kBlush);
+        curve(target, {143, 185}, {150, 203}, {160, 188}, 3, TFT_BLACK);
+        curve(target, {160, 188}, {170, 203}, {177, 185}, 3, TFT_BLACK);
         break;
     }
   }
