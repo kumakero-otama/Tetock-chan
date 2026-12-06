@@ -5,12 +5,20 @@ constexpr uint16_t kPixelCount = 140;
 constexpr uint8_t kDataPin = 2;  // Port A yellow wire (SDA).
 constexpr uint8_t kBrightness = 12;  // Out of 255.
 constexpr uint32_t kStepIntervalMs = 25;
+constexpr float kScaleHz[] = {261.63f, 293.66f, 329.63f, 349.23f,
+                              392.00f, 440.00f, 493.88f, 523.25f};
+constexpr size_t kNoteCount = sizeof(kScaleHz) / sizeof(kScaleHz[0]);
+constexpr uint32_t kNoteDurationMs = 160;
+constexpr uint32_t kNoteIntervalMs = 200;
 
 Adafruit_NeoPixel pixels(kPixelCount, kDataPin, NEO_GRB + NEO_KHZ800);
 bool wasTouching = false;
 bool filling = false;
 uint16_t nextPixel = 0;
 uint32_t lastStepAt = 0;
+size_t nextNote = kNoteCount;
+uint32_t lastNoteAt = 0;
+bool playingScale = false;
 
 void showStatus(const char *status) {
   M5.Display.fillRect(0, 124, M5.Display.width(), 56, TFT_BLACK);
@@ -28,9 +36,28 @@ void startRedFill(uint32_t now) {
   Serial.println("Red fill started");
 }
 
+void updateScale(uint32_t now) {
+  if (!playingScale || now - lastNoteAt < kNoteIntervalMs) {
+    return;
+  }
+  if (nextNote == kNoteCount) {
+    playingScale = false;
+    Serial.println("Scale complete (8/8)");
+    return;
+  }
+  if (!M5.Speaker.tone(kScaleHz[nextNote], kNoteDurationMs)) {
+    playingScale = false;
+    Serial.println("Speaker could not play the scale");
+    return;
+  }
+  ++nextNote;
+  lastNoteAt = now;
+}
+
 void setup() {
   Serial.begin(115200);
   M5.begin();
+  M5.Speaker.setVolume(64);
   pixels.begin();
   pixels.setBrightness(kBrightness);
   pixels.clear();
@@ -45,6 +72,7 @@ void setup() {
   M5.Display.setTextSize(2);
   M5.Display.drawString("CoreS3 | 140 LEDs", M5.Display.width() / 2, 88);
   showStatus("Tap anywhere to start");
+  M5.Display.drawString("Power button: play scale", M5.Display.width() / 2, 206);
 }
 
 void loop() {
@@ -58,6 +86,14 @@ void loop() {
     startRedFill(now);
   }
   wasTouching = touching;
+
+  if (M5.BtnPWR.wasClicked() || command == 'S') {
+    nextNote = 0;
+    lastNoteAt = now - kNoteIntervalMs;
+    playingScale = true;
+    Serial.println("Scale started");
+  }
+  updateScale(now);
 
   if (command == '?') {
     Serial.printf("CoreS3 ready: display %dx%d, touch %s\n",
