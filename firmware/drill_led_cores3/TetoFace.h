@@ -136,26 +136,37 @@ class TetoFace {
     }
   }
 
+  void drawNote(lgfx::LGFXBase &target, int x, int y, int height, int tilt) {
+    const int radius = height >= 24 ? 2 : 1;
+    const Point stemTop{x + height / 6 + tilt, y - height};
+    const Point stemBottom{x + height / 6, y};
+    target.fillEllipse(x, y, height / 5, height / 7, TFT_BLACK);
+    curve(target, stemBottom,
+          {(stemBottom.x + stemTop.x) / 2, (stemBottom.y + stemTop.y) / 2},
+          stemTop, radius, TFT_BLACK);
+    curve(target, stemTop, {stemTop.x + height / 5, stemTop.y + height / 7},
+          {stemTop.x + height / 3, stemTop.y + height / 3}, radius, TFT_BLACK);
+  }
+
   void redrawMusicNote() {
-    // This region sits entirely inside the outward-swept right lock.
-    constexpr int left = 272;
-    constexpr int top = 8;
-    constexpr int width = 42;
-    constexpr int height = 39;
+    constexpr int left = 258;
+    constexpr int top = 36;
+    constexpr int width = 55;
+    constexpr int height = 52;
     auto &target = drawTarget();
     target.startWrite();
-    target.fillRect(left, top, width, height, kHair);
+    target.fillRect(left, top, width, height, kSkin);
+    for (int x = left; x < left + width; ++x) {
+      const int hairHeight = min(height, fringeAt(x) - top + 1);
+      if (hairHeight > 0) {
+        target.drawFastVLine(x, top, hairHeight, kHair);
+      }
+    }
     if (noteFrame_ == 1) {
-      target.fillEllipse(286, 37, 7, 5, TFT_BLACK);
-      target.fillRect(290, 15, 4, 22, TFT_BLACK);
-      curve(target, {292, 15}, {295, 23}, {302, 23}, 2, TFT_BLACK);
+      drawNote(target, 287, 75, 31, -9);
     } else if (noteFrame_ == 2) {
-      target.fillEllipse(282, 38, 6, 4, TFT_BLACK);
-      target.fillEllipse(299, 34, 6, 4, TFT_BLACK);
-      target.fillRect(285, 18, 4, 20, TFT_BLACK);
-      target.fillRect(302, 14, 4, 20, TFT_BLACK);
-      target.fillTriangle(285, 18, 305, 13, 305, 19, TFT_BLACK);
-      target.fillTriangle(285, 18, 305, 19, 285, 24, TFT_BLACK);
+      drawNote(target, 270, 67, 26, 8);
+      drawNote(target, 296, 80, 16, 4);
     }
     target.endWrite();
     if (buffered_) {
