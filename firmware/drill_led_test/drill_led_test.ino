@@ -1,4 +1,5 @@
 #include <Adafruit_NeoPixel.h>
+#include <M5GFX.h>
 
 constexpr uint16_t kPixelCount = 70;
 constexpr uint8_t kDataPin = 21;  // Port A yellow wire (SDA).
@@ -8,6 +9,8 @@ constexpr uint32_t kRainbowIntervalMs = 25;
 constexpr uint32_t kDebounceMs = 25;
 
 Adafruit_NeoPixel pixels(kPixelCount, kDataPin, NEO_GRB + NEO_KHZ800);
+
+M5GFX display;
 
 enum class Mode { Off, White, Red, Rainbow };
 
@@ -56,6 +59,28 @@ void selectMode(Mode selected, uint32_t now) {
 
 void setup() {
   Serial.begin(115200);
+  if (display.init()) {
+    display.setRotation(1);
+    display.fillScreen(TFT_BLACK);
+    display.setTextColor(TFT_CYAN);
+    display.setTextSize(3);
+    display.setCursor(24, 24);
+    display.println("Tetock-chan");
+    display.setTextColor(TFT_WHITE);
+    display.setTextSize(2);
+    display.setCursor(24, 72);
+    display.println("Drill LED test ready");
+    display.setCursor(24, 122);
+    display.print("A  White");
+    display.setCursor(24, 154);
+    display.print("B  Red");
+    display.setCursor(24, 186);
+    display.print("C  Rainbow");
+    Serial.println("Display initialized");
+  } else {
+    Serial.println("Display initialization failed");
+  }
+
   for (auto &button : buttons) {
     pinMode(button.pin, INPUT);
   }
