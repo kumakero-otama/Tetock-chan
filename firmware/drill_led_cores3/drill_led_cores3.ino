@@ -125,13 +125,11 @@ void loop() {
   if (M5.Touch.getCount() > 0 && M5.Touch.getDetail().wasPressed()) {
     const auto &tap = M5.Touch.getDetail();
     if (face.isHair(tap.x, tap.y)) {
-      if (playing) {
-        stopSong();
-      } else {
-        startSong();
-      }
-    } else {
       startRedFill(now);
+    } else if (playing) {
+      stopSong();
+    } else {
+      startSong();
     }
   }
 
