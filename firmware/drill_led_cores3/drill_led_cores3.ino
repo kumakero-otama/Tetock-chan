@@ -124,10 +124,11 @@ void loop() {
   }
 
   if (command == '?') {
-    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u\n",
+    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u; gaze: %d,%d\n",
                   M5.Display.width(), M5.Display.height(),
                   M5.Display.touch() ? "available" : "unavailable",
-                  static_cast<unsigned>(songSampleCount), face.expression());
+                  static_cast<unsigned>(songSampleCount), face.expression(),
+                  face.gazeX(), face.gazeY());
   }
 
   if (filling && now - lastStepAt >= kStepIntervalMs) {
@@ -143,5 +144,6 @@ void loop() {
     lastExpressionAt = now;
     face.changeExpression();
   }
+  face.updateGaze(now);
   delay(1);
 }

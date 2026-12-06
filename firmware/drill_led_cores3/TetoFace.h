@@ -9,6 +9,7 @@ class TetoFace {
     canvas_.setColorDepth(8);
     buffered_ = canvas_.createSprite(kWidth, kHeight) != nullptr;
     draw();
+    nextGazeAt_ = millis() + 1100;
   }
 
   bool isHair(int x, int y) const {
@@ -21,23 +22,54 @@ class TetoFace {
     draw();
   }
 
+  void updateGaze(uint32_t now) {
+    if (static_cast<int32_t>(now - nextGazeAt_) < 0) {
+      return;
+    }
+    if (saccadeInProgress_) {
+      gaze_ = nextGaze_;
+      saccadeInProgress_ = false;
+      nextGazeAt_ = now + 850 + esp_random() % 1350;
+    } else {
+      // A brief shift of both eyes, followed by a longer fixation.
+      const unsigned direction = esp_random() % 8;
+      constexpr Point positions[] = {
+          {-5, -2}, {0, -3}, {5, -2}, {-6, 0}, {6, 0},
+          {-4, 2}, {0, 0}, {4, 2},
+      };
+      nextGaze_ = positions[direction];
+      gaze_ = {(gaze_.x + nextGaze_.x) / 2, (gaze_.y + nextGaze_.y) / 2};
+      nextGazeAt_ = now + 22;
+      saccadeInProgress_ = true;
+    }
+    auto &target = drawTarget();
+    target.startWrite();
+    target.fillRect(52, 119, 216, 44, kSkin);
+    drawEyes(target);
+    target.endWrite();
+    if (buffered_) {
+      M5.Display.setClipRect(52, 119, 216, 44);
+      canvas_.pushSprite(0, 0);
+      M5.Display.clearClipRect();
+    }
+  }
+
   unsigned expression() const { return expression_; }
+  int gazeX() const { return gaze_.x; }
+  int gazeY() const { return gaze_.y; }
 
  private:
   static constexpr int kWidth = 320;
   static constexpr int kHeight = 240;
   static constexpr uint16_t kSkin = 0xff9a;
   static constexpr uint16_t kHair = 0xb066;
-  static constexpr uint16_t kHairShadow = 0x7005;
-  static constexpr uint16_t kHairHighlight = 0xd22e;
   static constexpr uint16_t kInk = 0x5908;
   static constexpr uint16_t kBlush = 0xeacf;
-  static constexpr uint16_t kEyeLight = 0xffbd;
 
   struct Point { int x; int y; };
   static constexpr Point kFringe[] = {
-      {0, 79}, {32, 113}, {94, 52}, {148, 105},
-      {165, 102}, {203, 51}, {249, 94}, {264, 88}, {319, 43},
+      {0, 76}, {34, 110}, {95, 56}, {153, 105},
+      {207, 53}, {253, 96}, {319, 46},
   };
 
   int fringeAt(int x) const {
@@ -45,7 +77,9 @@ class TetoFace {
       const Point a = kFringe[i - 1];
       const Point b = kFringe[i];
       if (x <= b.x) {
-        return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+        const float progress = static_cast<float>(x - a.x) / (b.x - a.x);
+        const float eased = progress * progress * (3.0f - 2.0f * progress);
+        return a.y + static_cast<int>((b.y - a.y) * eased);
       }
     }
     return kFringe[sizeof(kFringe) / sizeof(kFringe[0]) - 1].y;
@@ -66,29 +100,30 @@ class TetoFace {
 
   void drawHair(lgfx::LGFXBase &target) {
     for (int x = 0; x < kWidth; ++x) {
-      const int edge = fringeAt(x);
-      target.drawFastVLine(x, 0, edge + 1, kHairShadow);
-      target.drawFastVLine(x, 0, edge - 4, kHair);
+      target.drawFastVLine(x, 0, fringeAt(x) + 1, kHair);
     }
-    curve(target, {62, 7}, {61, 33}, {35, 71}, 2, kHairHighlight);
-    curve(target, {162, 9}, {164, 44}, {150, 77}, 2, kHairHighlight);
-    curve(target, {275, 8}, {268, 36}, {251, 61}, 2, kHairHighlight);
   }
 
   void drawEye(lgfx::LGFXBase &target, int x, unsigned style) {
-    constexpr int y = 142;
+    x += gaze_.x;
+    const int y = 142 + gaze_.y;
     switch (style) {
       case 0:
-        target.fillEllipse(x, y, 11, 17, kInk);
-        target.fillEllipse(x - 3, y - 5, 3, 5, kEyeLight);
+        target.fillRoundRect(x - 10, y - 16, 20, 32, 10, TFT_BLACK);
         break;
       case 1:
-        curve(target, {x - 14, y + 4}, {x, y - 16}, {x + 14, y + 4}, 3, kInk);
+        curve(target, {x - 14, y + 4}, {x, y - 16}, {x + 14, y + 4}, 3, TFT_BLACK);
         break;
       case 2:
-        curve(target, {x - 14, y - 3}, {x, y + 17}, {x + 14, y - 3}, 3, kInk);
+        curve(target, {x - 14, y - 3}, {x, y + 17}, {x + 14, y - 3}, 3, TFT_BLACK);
         break;
     }
+  }
+
+  void drawEyes(lgfx::LGFXBase &target) {
+    const unsigned style = expression_ % 3;
+    drawEye(target, 80, style);
+    drawEye(target, 240, style);
   }
 
   void drawMouth(lgfx::LGFXBase &target, unsigned style) {
@@ -97,12 +132,9 @@ class TetoFace {
       case 1:
         target.fillEllipse(160, 190, 17, 12, kInk);
         target.fillRect(141, 176, 39, 11, kSkin);
-        target.drawFastHLine(144, 186, 33, kInk);
-        target.fillEllipse(160, 194, 8, 3, kBlush);
         break;
       case 2:
         target.fillEllipse(160, 190, 12, 15, kInk);
-        target.fillEllipse(160, 190, 7, 10, kBlush);
         break;
       case 3:
         curve(target, {145, 184}, {159, 205}, {175, 184}, 3, kInk);
@@ -123,15 +155,17 @@ class TetoFace {
     curve(target, {x + 4, 169}, {x + 8, 179}, {x + 12, 169}, 2, kBlush);
   }
 
+  lgfx::LGFXBase &drawTarget() {
+    return buffered_ ? static_cast<lgfx::LGFXBase &>(canvas_)
+                     : static_cast<lgfx::LGFXBase &>(M5.Display);
+  }
+
   void draw() {
-    lgfx::LGFXBase &target = buffered_ ? static_cast<lgfx::LGFXBase &>(canvas_)
-                                       : static_cast<lgfx::LGFXBase &>(M5.Display);
+    auto &target = drawTarget();
     target.startWrite();
     target.fillScreen(kSkin);
     drawHair(target);
-    const unsigned eyes = expression_ % 3;
-    drawEye(target, 100, eyes);
-    drawEye(target, 220, eyes);
+    drawEyes(target);
     drawMouth(target, expression_ / 3 % 6);
     if (expression_ >= 18) {
       drawCheek(target, 57);
@@ -145,5 +179,9 @@ class TetoFace {
 
   M5Canvas canvas_{&M5.Display};
   bool buffered_ = false;
+  Point gaze_{0, 0};
+  Point nextGaze_{0, 0};
+  uint32_t nextGazeAt_ = 0;
+  bool saccadeInProgress_ = false;
   unsigned expression_ = 24;  // Open eyes, round mouth, and cheek marks.
 };
