@@ -2,6 +2,8 @@
 #include <M5Unified.h>
 #include <esp_partition.h>
 
+#include "TetoFace.h"
+
 constexpr uint16_t kPixelCount = 140;
 constexpr uint8_t kDataPin = 2;  // Port A yellow wire (SDA).
 constexpr uint8_t kBrightness = 12;  // Out of 255.
@@ -9,12 +11,10 @@ constexpr uint32_t kStepIntervalMs = 25;
 constexpr uint8_t kMusicChannel = 0;
 constexpr uint32_t kSongSampleRate = 24000;
 constexpr size_t kWavHeaderSize = 44;
-constexpr int kButtonTop = 178;
-constexpr int kButtonHeight = 48;
-constexpr int kButtonWidth = 138;
-constexpr int kPlayLeft = 16;
-constexpr int kReplayLeft = 166;
+constexpr uint32_t kExpressionIntervalMs = 3500;
 
+TetoFace face;
+uint32_t lastExpressionAt = 0;
 Adafruit_NeoPixel pixels(kPixelCount, kDataPin, NEO_GRB + NEO_KHZ800);
 bool filling = false;
 uint16_t nextPixel = 0;
@@ -56,39 +56,16 @@ void loadSong() {
   }
 }
 
-void drawMusicControls() {
-  M5.Display.setFont(&fonts::lgfxJapanGothic_16);
-  M5.Display.setTextSize(1);
-  M5.Display.setTextColor(TFT_WHITE);
-  M5.Display.fillRoundRect(kPlayLeft, kButtonTop, kButtonWidth, kButtonHeight, 7,
-                           playing ? TFT_MAROON : TFT_DARKGREEN);
-  M5.Display.fillRoundRect(kReplayLeft, kButtonTop, kButtonWidth, kButtonHeight, 7,
-                           TFT_NAVY);
-  const int centerY = kButtonTop + kButtonHeight / 2;
-  M5.Display.drawString(playing ? "停止" : "再生", kPlayLeft + kButtonWidth / 2, centerY);
-  M5.Display.drawString("リプレイ", kReplayLeft + kButtonWidth / 2, centerY);
-  M5.Display.setFont(&fonts::Font0);
-  M5.Display.setTextSize(2);
-}
-
 void startSong() {
   playing = songSamples && M5.Speaker.begin() && M5.Speaker.playRaw(songSamples, songSampleCount,
       kSongSampleRate, false, 1, kMusicChannel, true);
-  drawMusicControls();
   Serial.println(playing ? "Song playing from start" : "Song unavailable");
 }
 
 void stopSong() {
   M5.Speaker.stop(kMusicChannel);
   playing = false;
-  drawMusicControls();
   Serial.println("Song stopped");
-}
-
-void showStatus(const char *status) {
-  M5.Display.fillRect(0, 124, M5.Display.width(), 50, TFT_BLACK);
-  M5.Display.setTextColor(TFT_WHITE);
-  M5.Display.drawString(status, M5.Display.width() / 2, 152);
 }
 
 void startRedFill(uint32_t now) {
@@ -97,7 +74,6 @@ void startRedFill(uint32_t now) {
   nextPixel = 0;
   lastStepAt = now - kStepIntervalMs;
   filling = true;
-  showStatus("Lighting LEDs...");
   Serial.println("Red fill started");
 }
 
@@ -112,18 +88,8 @@ void setup() {
   pixels.show();
 
   M5.Display.setRotation(1);
-  M5.Display.fillScreen(TFT_BLACK);
-  M5.Display.setTextDatum(textdatum_t::middle_center);
-  M5.Display.setTextColor(TFT_CYAN);
-  M5.Display.setTextSize(3);
-  M5.Display.drawString("Tetock-chan", M5.Display.width() / 2, 32);
-  M5.Display.setTextSize(2);
-  M5.Display.drawString("CoreS3 | 140 LEDs", M5.Display.width() / 2, 68);
-  M5.Display.setFont(&fonts::lgfxJapanGothic_16);
-  M5.Display.setTextSize(1);
-  M5.Display.drawString("無限ループのうた", M5.Display.width() / 2, 107);
-  drawMusicControls();
-  showStatus("Tap background for LEDs");
+  face.begin();
+  lastExpressionAt = millis();
 }
 
 void loop() {
@@ -134,15 +100,12 @@ void loop() {
   const int command = Serial.read();
   if (M5.Touch.getCount() > 0 && M5.Touch.getDetail().wasPressed()) {
     const auto &tap = M5.Touch.getDetail();
-    const bool inButtonRow = tap.y >= kButtonTop && tap.y < kButtonTop + kButtonHeight;
-    if (inButtonRow && tap.x >= kPlayLeft && tap.x < kPlayLeft + kButtonWidth) {
+    if (face.isHair(tap.x, tap.y)) {
       if (playing) {
         stopSong();
       } else {
         startSong();
       }
-    } else if (inButtonRow && tap.x >= kReplayLeft && tap.x < kReplayLeft + kButtonWidth) {
-      startSong();
     } else {
       startRedFill(now);
     }
@@ -157,15 +120,14 @@ void loop() {
 
   if (playing && !M5.Speaker.isPlaying(kMusicChannel)) {
     playing = false;
-    drawMusicControls();
     Serial.println("Song complete");
   }
 
   if (command == '?') {
-    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u\n",
+    Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u\n",
                   M5.Display.width(), M5.Display.height(),
                   M5.Display.touch() ? "available" : "unavailable",
-                  static_cast<unsigned>(songSampleCount));
+                  static_cast<unsigned>(songSampleCount), face.expression());
   }
 
   if (filling && now - lastStepAt >= kStepIntervalMs) {
@@ -174,9 +136,12 @@ void loop() {
     pixels.show();
     if (nextPixel == kPixelCount) {
       filling = false;
-      showStatus("Tap background for LEDs");
       Serial.println("Red fill complete (140/140)");
     }
+  }
+  if (now - lastExpressionAt >= kExpressionIntervalMs) {
+    lastExpressionAt = now;
+    face.changeExpression();
   }
   delay(1);
 }
