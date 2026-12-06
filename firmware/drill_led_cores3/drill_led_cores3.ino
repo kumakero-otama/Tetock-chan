@@ -1,5 +1,5 @@
 #include <Adafruit_NeoPixel.h>
-#include <M5Unified.h>
+#include <M5StackChan.h>
 #include <esp_partition.h>
 
 #include "TetoFace.h"
@@ -12,6 +12,10 @@ constexpr uint8_t kMusicChannel = 0;
 constexpr uint32_t kSongSampleRate = 24000;
 constexpr size_t kWavHeaderSize = 44;
 constexpr uint32_t kExpressionIntervalMs = 5000;
+constexpr uint32_t kHeadTurnIntervalMs = 1000;
+constexpr int kUpwardPitch = 100;  // Motion angles are in tenths of a degree.
+constexpr int kHeadTurn = 80;
+constexpr int kHeadSpeed = 350;
 
 TetoFace face;
 uint32_t lastExpressionAt = 0;
@@ -23,6 +27,8 @@ const int16_t *songSamples = nullptr;
 size_t songSampleCount = 0;
 esp_partition_mmap_handle_t songMapping;
 bool playing = false;
+uint32_t lastHeadTurnAt = 0;
+int headYawTarget = 0;
 
 uint32_t wavUint32(const uint8_t *bytes) {
   return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
@@ -61,7 +67,11 @@ void setPlaying(bool active) {
     playing = active;
     const uint32_t now = millis();
     face.setMusicPlaying(active, now);
-    if (!active) {
+    if (active) {
+      lastHeadTurnAt = now;
+    } else {
+      headYawTarget = 0;
+      M5StackChan.Motion.move(headYawTarget, kUpwardPitch, kHeadSpeed);
       lastExpressionAt = millis();
     }
   }
@@ -90,7 +100,10 @@ void startRedFill(uint32_t now) {
 
 void setup() {
   Serial.begin(115200);
-  M5.begin();
+  M5StackChan.begin();
+  M5StackChan.Motion.setAutoTorqueReleaseEnabled(false);
+  M5StackChan.Motion.setTorqueEnabled(true);
+  M5StackChan.Motion.move(0, kUpwardPitch, kHeadSpeed);
   M5.Speaker.setVolume(96);
   loadSong();
   pixels.begin();
@@ -134,6 +147,12 @@ void loop() {
     Serial.println("Song complete");
   }
 
+  if (command == 'M') {
+    const auto angles = M5StackChan.Motion.getCurrentAngles();
+    Serial.printf("Head yaw: %d; pitch: %d; yaw target: %d\n",
+                  angles.x, angles.y, headYawTarget);
+  }
+
   if (command == '?') {
     Serial.printf("CoreS3 ready: display %dx%d, touch %s; song samples: %u; face: %u; gaze: %d,%d; note: %u\n",
                   M5.Display.width(), M5.Display.height(),
@@ -154,6 +173,11 @@ void loop() {
   const uint32_t faceNow = millis();
   if (playing) {
     face.updateMusicNote(faceNow);
+    if (faceNow - lastHeadTurnAt >= kHeadTurnIntervalMs) {
+      lastHeadTurnAt = faceNow;
+      headYawTarget = headYawTarget > 0 ? -kHeadTurn : kHeadTurn;
+      M5StackChan.Motion.moveYaw(headYawTarget, kHeadSpeed);
+    }
   } else {
     if (faceNow - lastExpressionAt >= kExpressionIntervalMs) {
       face.changeExpression();
