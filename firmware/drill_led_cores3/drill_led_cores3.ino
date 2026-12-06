@@ -183,7 +183,7 @@ void loop() {
       face.changeExpression();
       lastExpressionAt = millis();
     }
-    face.updateGaze(faceNow);
   }
+  face.updateGaze(faceNow);
   delay(1);
 }

@@ -63,10 +63,6 @@ class TetoFace {
     }
     noteFrame_ = playing ? 1 : 0;
     lastMusicFrameAt_ = now;
-    if (!playing) {
-      saccadeInProgress_ = false;
-      nextGazeAt_ = now + 1100;
-    }
     redrawMusicNote();
   }
 
