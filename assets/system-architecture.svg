@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 820" role="img" aria-labelledby="title desc">
+  <title id="title">Tetock-chan システム構成図</title>
+  <desc id="desc">CoreS3が音声を自前サーバーへ送信し、サーバー上のSTT、RAG、CLIを通じたクラウドLLM、VOICEPEAKで応答音声を作ってCoreS3に返し、再生する。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto-start-reverse">
+      <path d="M0 0L8 4L0 8Z" fill="#a51d48"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; fill:#291f25; }
+      .headline { font-size:30px; font-weight:750; }
+      .heading { font-size:22px; font-weight:750; }
+      .label { font-size:17px; font-weight:700; }
+      .small { font-size:15px; fill:#68555f; }
+      .panel { fill:#fffaf6; stroke:#dbc9c7; stroke-width:1.5; }
+      .step { fill:#fff; stroke:#dbc9c7; stroke-width:1.5; }
+      .line { fill:none; stroke:#a51d48; stroke-width:2.5; marker-end:url(#arrow); }
+      .return { fill:none; stroke:#a51d48; stroke-width:2.5; marker-end:url(#arrow); stroke-dasharray:6 5; }
+    </style>
+  </defs>
+  <rect width="1240" height="820" rx="26" fill="#fbf5ed"/>
+  <text x="32" y="47" class="headline">テトさんに話しかけて、声が返ってくるまで</text>
+  <text x="32" y="77" class="small">最初はMacで試作し、将来はバリアフリーマップのサーバーをメインにする。</text>
+  <rect x="28" y="106" width="285" height="654" rx="18" class="panel"/>
+  <rect x="348" y="106" width="526" height="654" rx="18" fill="#fbe8ec" stroke="#ca9ba8" stroke-width="1.5"/>
+  <rect x="910" y="106" width="302" height="654" rx="18" class="panel"/>
+  <text x="52" y="143" class="heading">M5Stack / ESP32</text>
+  <text x="52" y="168" class="small">CoreS3・テトックちゃん本体</text>
+  <text x="372" y="143" class="heading">自前サーバー</text>
+  <text x="372" y="168" class="small">バリアフリーマップ（将来） / Mac（試作）</text>
+  <text x="934" y="143" class="heading">クラウド LLM</text>
+  <text x="934" y="168" class="small">契約に応じて選択</text>
+
+  <rect x="52" y="201" width="237" height="92" rx="12" class="step"/>
+  <text x="67" y="230" class="label">①「テトさん」</text>
+  <text x="67" y="255" class="small">ウェイクワード・録音開始</text>
+  <text x="67" y="276" class="small">マイク音声を送信</text>
+  <path d="M289 246H372" class="line"/>
+  <text x="330" y="231" text-anchor="middle" class="small">音声</text>
+  <rect x="372" y="201" width="478" height="92" rx="12" class="step"/>
+  <text x="391" y="231" class="label">② STT / 音声認識</text>
+  <text x="391" y="255" class="small">音声 → 文字起こし・会話の入力</text>
+  <text x="391" y="276" class="small">サーバーで日本語を文字列に変換</text>
+  <path d="M606 293V322" class="line"/>
+  <rect x="372" y="322" width="478" height="94" rx="12" class="step"/>
+  <text x="391" y="351" class="label">③ RAG・会話制御</text>
+  <text x="391" y="375" class="small">発話からテト楽曲・MV・作者・考察を検索</text>
+  <text x="391" y="397" class="small">関連資料＋会話履歴＋質問を組み立てる</text>
+  <path d="M606 416V445" class="line"/>
+  <rect x="372" y="445" width="478" height="91" rx="12" class="step"/>
+  <text x="391" y="475" class="label">④ LLM CLI（非対話実行）</text>
+  <text x="391" y="499" class="small">Codex CLI: codex exec / Claude Code: claude -p</text>
+  <text x="391" y="520" class="small">サーバーのプログラムから呼び出し</text>
+  <rect x="934" y="424" width="254" height="111" rx="12" class="step"/>
+  <text x="953" y="453" class="label">⑤ LLMの推論</text>
+  <text x="953" y="478" class="small">OpenAI / Anthropic</text>
+  <text x="953" y="501" class="small">回答の文章を生成</text>
+  <path d="M850 463H934" class="line"/>
+  <path d="M934 514H850" class="return"/>
+  <text x="891" y="448" text-anchor="middle" class="small">入力</text>
+  <text x="891" y="533" text-anchor="middle" class="small">回答</text>
+  <path d="M606 536V565" class="line"/>
+  <rect x="372" y="565" width="478" height="104" rx="12" class="step"/>
+  <text x="391" y="595" class="label">⑥ TTS / VOICEPEAK 重音テト</text>
+  <text x="391" y="620" class="small">回答テキスト → 合成音声（WAV/PCM）</text>
+  <text x="391" y="643" class="small">必要な形式に変換、再生用音声を返す</text>
+  <rect x="52" y="565" width="237" height="104" rx="12" class="step"/>
+  <text x="67" y="595" class="label">⑦ 音声を再生</text>
+  <text x="67" y="620" class="small">スピーカー・表情・LED</text>
+  <text x="67" y="643" class="small">再生後、待機状態に戻る</text>
+  <path d="M372 617H289" class="line"/>
+  <text x="330" y="603" text-anchor="middle" class="small">音声</text>
+  <rect x="52" y="325" width="237" height="126" rx="12" class="step"/>
+  <text x="67" y="353" class="label">本体側の基本機能</text>
+  <text x="67" y="378" class="small">タイマー / アバター</text>
+  <text x="67" y="400" class="small">サーボ / タッチ操作</text>
+  <text x="67" y="422" class="small">LED / ローカル再生</text>
+  <rect x="934" y="199" width="254" height="126" rx="12" class="step"/>
+  <text x="953" y="230" class="label">契約・利用枠</text>
+  <text x="953" y="255" class="small">既存のCLI契約を優先</text>
+  <text x="953" y="278" class="small">利用枠・自動実行条件を確認</text>
+  <text x="953" y="301" class="small">従量APIへ自動切替しない</text>
+  <text x="52" y="715" class="small">USBで試作 → Wi-Fi / LAN</text>
+  <text x="372" y="715" class="small">音楽配信・感情推測も将来ここに統合</text>
+  <text x="934" y="715" class="small">認証情報はサーバーで管理</text>
+  <text x="32" y="791" class="small">実線：処理・入力の流れ　　点線：LLMからの返答　　サーバー構成・ウェイクワード検出場所は試作で確定</text>
+</svg>

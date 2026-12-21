@@ -87,6 +87,10 @@
     .roadmap h3 { margin-bottom: .5rem; }
     .status { font-size: .85rem; color: var(--accent); font-weight: 700; }
     .test { color: var(--muted); }
+    .architecture { margin-top: 1rem; text-align: left; }
+    .architecture img { display: block; width: 100%; height: auto; min-width: 45rem; }
+    .architecture-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .9rem; }
+    .architecture figcaption { color: var(--muted); }
     .flow { margin-top: 1rem; background: #fffaf6; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; font-weight: 700; line-height: 2; }
     .page-switcher { width: min(68rem, 100% - 2rem); margin-inline: auto; position: sticky; top: 0; z-index: 2; background: var(--paper); }
     [hidden] { display: none !important; }
@@ -144,6 +148,7 @@
       <a href="#software">音声・音楽</a>
       <a href="#conversation">会話AI</a>
       <a href="#emotion-research">感情推測</a>
+      <a href="#architecture">システム構成</a>
       <a href="#prototype">開発計画</a>
   </nav>
   <main>
@@ -250,6 +255,37 @@
       </ol>
       <p>元企画の詳細は<a href="https://github.com/kumakero-otama/eye-lie-detector">Eye Lie Detectorリポジトリ</a>、<a href="https://github.com/kumakero-otama/eye-lie-detector/blob/b59a66757b69f3bf043976a265e1a58afaf22c04/index.html">参照した企画書（2026年12月21日確認）</a>を参照。</p>
     </section>
+    <section id="architecture">
+      <h2>システム構成</h2>
+      <p>2026年12月21日の会議で決めた方針。テトさんの知能の中心に既存のクラウドLLMを採用し、自前のサーバーがRAG、音声認識、LLMの呼び出し、VOICEPEAKによる音声合成を担う。CoreS3は人と接するロボット本体として、録音、音声再生、表情、ドリルLED、サーボ、卓上機能を担当する。</p>
+      <figure class="architecture">
+        <div class="architecture-scroll"><img src="assets/system-architecture.svg" alt="CoreS3、自前サーバー、クラウドLLMの役割と、音声認識・RAG・応答生成・VOICEPEAK・再生の処理順序"></div>
+        <figcaption><a href="assets/system-architecture.svg">システム構成図（SVG）を開く</a></figcaption>
+      </figure>
+      <div class="grid">
+        <article class="card">
+          <h3>メインサーバーはバリアフリーマップ</h3>
+          <p>既に所有しているバリアフリーマップのサーバーで、最終的にテトックちゃんのバックエンドも動かす。先にMac上でCLI・STT・RAG・TTSを個別に動かし、処理を一つずつつないでから移す。</p>
+          <p>移行前にサーバーのOS、CPUアーキテクチャ、メモリ、常時稼働、通信、CLIの認証、VOICEPEAKの動作環境・アクティベーションを確認する。VOICEPEAKは対応環境が必要なため、メインサーバー上で動かせない場合は対応したMac等をTTS用として接続する構成も検討する。</p>
+        </article>
+        <article class="card">
+          <h3>LLMはCLIから呼び出す</h3>
+          <p>サーバーのプログラムから、Codex CLIの<code>codex exec</code>またはClaude Codeの<code>claude -p</code>（非対話モード）を呼び出す。RAGで取得した曲の情報と質問、会話履歴をプロンプトにまとめ、LLMが生成した返答を受け取る。</p>
+          <p>既存のサブスクリプションに含まれる利用枠を優先する方針。実際の自動実行・会話用途が契約と利用条件に適合すること、認証方法・利用制限を各サービスで確認する。従量課金のモデルAPIは自動で使わず、上限到達時は待機・通知する。認証情報はサーバーに保存する。</p>
+        </article>
+        <article class="card">
+          <h3>STT・RAG・TTSの処理</h3>
+          <p>音声をSTTに渡して日本語テキストにし、RAGの検索結果と合わせてLLMへ渡す。返答はVOICEPEAK重音テトで合成し、CoreS3で扱えるWAVまたはPCMに変換して配信する。まずは一回の発話ごとに処理し、応答時間を測る。</p>
+          <p>STTはクラウドAPIに追加課金しない構成を優先し、サーバーで動く日本語音声認識モデルを候補にする。音声・検索結果・LLM出力の受け渡し形式を決め、個別に置き換えられるようにする。</p>
+        </article>
+        <article class="card">
+          <h3>ロボット本体との通信</h3>
+          <p>初期はUSB、完成形ではWi-Fi経由で、発話音声、再生データ、本体状態、操作指示をやり取りする。ウェイクワード「テトさん」の検出はCoreS3上または自前サーバー上で検証して決める。タイマーなどの基本機能はCoreS3上で動くようにする。</p>
+          <p>本体の操作は許可されたコマンドのみに限定する。AIの応答テキストを直接コマンドとして実行せず、会話の返答と操作指示を分けて受け取る。</p>
+        </article>
+      </div>
+      <p>参照資料　<a href="https://learn.chatgpt.com/docs/non-interactive-mode">Codex非対話モード</a>・<a href="https://learn.chatgpt.com/docs/pricing">Codex利用枠・課金</a>・<a href="https://code.claude.com/docs/en/cli-reference">Claude Code CLI</a>・<a href="https://www.ah-soft.com/voice/teto/">VOICEPEAK重音テト動作環境</a>・<a href="https://www.ah-soft.com/voice/setup/">VOICEPEAK更新履歴・コマンドライン機能</a></p>
+    </section>
     <section id="prototype">
       <h2>開発ロードマップ</h2>
       <p>2026年12月21日時点。今あるテトックちゃんを土台に、まず声と操作の共通基盤を作り、小さな機能を一つずつ実機で動かしてから組み合わせる。</p>
@@ -258,8 +294,8 @@
         <p><span class="status">実装済み</span> CoreS3ベースのスタックチャンにLEDツインドリルとアホ毛を取り付け、テト風の顔・視線・首の動きを表示できている。顔をタップすると、フラッシュに書き込んだ「無限ループのうた」が再生・停止し、再生中は音符表示と首振りも行う。USBシリアルの P/S コマンドで再生・停止できる。</p>
         <p>現在の実装は<a href="https://github.com/kumakero-otama/Tetock-chan/tree/main/firmware/drill_led_cores3">CoreS3ファームウェア</a>を参照。</p>
       </article>
-      <div class="flow">CoreS3（顔・LED・サーボ・マイク・スピーカー・タイマー） ⇄ USB / Wi-Fi ⇄ Mac（音声認識・会話AI・VOICEPEAK・楽曲検索・RAG）</div>
-      <p>初期の重い処理はMacに集め、まずUSBで接続・確認する。動作が安定してからWi-Fiに移し、必要な範囲でCoreS3側へ処理を移す。タイマーは通信が切れてもCoreS3単体で続けられる設計にする。</p>
+      <div class="flow">CoreS3（顔・LED・サーボ・マイク・スピーカー・タイマー） ⇄ USB / Wi-Fi ⇄ 自前サーバー（試作：Mac／完成形：バリアフリーマップ）</div>
+      <p>初期の重い処理はMacに集め、まずUSBで接続・確認する。動作が安定してからWi-Fiに移し、<a href="#architecture">システム構成</a>に沿ってバリアフリーマップのサーバーへバックエンドを移行する。タイマーは通信が切れてもCoreS3単体で続けられる設計にする。</p>
       <ol class="roadmap">
         <li class="card"><h3><span class="status">第1段階　12月22日</span><br>VOICEPEAKでテトの声を出す</h3>
           <p>VOICEPEAK重音テトが届いたらMacに導入し、「こんにちは」「タイマーをセットしたよ」の短い音声を生成する。WAV出力と、利用できる自動合成方法を確認する。現在の楽曲用PCM（24kHz・モノラル・16bit）に合わせた短い音声でCoreS3のスピーカーから再生する。既存曲を消さずに転送・再生する小さな仕組みを試す。</p>
