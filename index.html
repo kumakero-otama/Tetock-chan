@@ -132,6 +132,7 @@
       <a href="#software">声と再生</a>
       <a href="#shows">曲別演出</a>
       <a href="#conversation">会話AI・感情推測</a>
+      <a href="#emotion-research">感情推測の実装構想</a>
       <a href="#prototype">試作の順番</a>
     </nav>
   </header>
@@ -207,6 +208,37 @@
         </article>
       </div>
       <p>卓上お助けテトの雑談やDJテトの選曲・楽曲紹介にも、この知識とコミュニケーション機能を活かしたい。</p>
+    </section>
+    <section id="emotion-research">
+      <h2>Eye Lie Detectorから発展させる感情推測</h2>
+      <p>もともと別プロジェクトとして企画していた<a href="https://github.com/kumakero-otama/eye-lie-detector/blob/main/index.html">Eye Lie Detectorの企画書</a>を出発点にする。まずはスマートフォンやM5Stackで独立した嘘発見器の計測・検証プロトタイプを作り、そこで得た技術を、最終的にテトックちゃんが人の様子に気づいて声をかける機能へ発展させる。</p>
+      <div class="grid">
+        <article class="card">
+          <h3>引き継ぐ計測技術</h3>
+          <dl>
+            <dt>カメラによる顔・上半身の観察</dt>
+            <dd>MediaPipeやOpenCVなどを候補に、目の動き、瞬き、眉、開眼度、口元、顔の向き、姿勢を時系列で数値化する。瞳孔径は撮影条件や計測精度を別途確認する。</dd>
+            <dt>音声・発話との同期</dt>
+            <dd>声の高さや大きさ、話す速さ、間の取り方、時刻付きの文字起こしを、映像の特徴量と同じ時間軸に沿って記録する。</dd>
+            <dt>生体センサーによる拡張実験</dt>
+            <dd>M5Stackを用いた簡易ポリグラフの構想を活かし、希望する場合に心拍・皮膚電気活動（EDA/GSR）・呼吸の変化も測って比較する。日常の卓上利用はカメラとマイクから始める。</dd>
+          </dl>
+        </article>
+        <article class="card">
+          <h3>「いつもと違う」から会話につなげる</h3>
+          <p>本人の平常時を基準に、直近の測定値が変動幅からどの程度外れているかを調べる。表情の変化、発話内容、会話の流れも合わせ、楽しそう、緊張していそう、疲れていそうなどの仮説を立てる。</p>
+          <p>例えば笑顔や弾んだ声が続いたら「なんか楽しそうだね！」、返答が短く声の調子が普段と違えば「今日はちょっと疲れてる？」と話しかける。観察した反応と本人の気持ちには個人差や状況による違いがあるため、返答を聞いて推測を更新する。</p>
+          <p>本人が希望するときに計測し、保存・削除を選べるようにする。</p>
+        </article>
+      </div>
+      <h3 style="margin-top: 1.25rem;">実装の進め方</h3>
+      <ol>
+        <li><strong>独立プロトタイプ。</strong> Eye Lie Detectorで顔・目元の追跡と時系列グラフを作り、質問や発話の時刻と平常時からの変化を照合する。必要に応じて生体センサーを追加する。</li>
+        <li><strong>感情推測への拡張。</strong> 雑談、楽しい会話、緊張する課題などの反応を本人の申告と比較し、観察項目・推測の妥当性と個人差を検証する。特徴量の欠測も扱う。</li>
+        <li><strong>テトックちゃんに接続。</strong> 当初はPC側に映像・音声の解析と会話AIを置き、ネットワーク経由でテトックちゃんの顔・声・動きに反映する。M5Stack本体は入出力と演出を担う構成を候補にする。</li>
+        <li><strong>日常で使う。</strong> 本人の声かけへの返事を元に、適切なタイミングや頻度を調整する。反応の変化だけから嘘や気分を確定せず、推測が不確かな場合は自然に質問する。</li>
+      </ol>
+      <p>元企画の詳細は<a href="https://github.com/kumakero-otama/eye-lie-detector">Eye Lie Detectorリポジトリ</a>、<a href="https://github.com/kumakero-otama/eye-lie-detector/blob/b59a66757b69f3bf043976a265e1a58afaf22c04/index.html">参照した企画書（2026年12月21日確認）</a>を参照。</p>
     </section>
     <section id="prototype">
       <h2>試作の順番</h2>
