@@ -193,6 +193,7 @@
       </dl>
     </section>
     <section id="shows" data-page="software">
+      <p><a href="#music-streaming">ネット上の楽曲検索・ストリーミング再生の調査と開発計画</a></p>
       <h2>曲に合わせた表情と動き</h2>
       <dl class="songs">
         <dt>ライアーダンサー</dt><dd>再生時にサングラスをかけた顔になる。</dd>
@@ -385,7 +386,7 @@
           <p>文字起こし→Macの会話AI→VOICEPEAKで音声合成→本体で再生をつなぐ。まず一問一答、次に会話履歴と聞き直しを実装。聞く・考える・話す・待機する状態に応じてテトの顔や動きを変え、通信失敗や返答の途中停止も扱う。</p>
           <p class="test"><strong>合格条件</strong> 「テトさん」と呼び、自然な音声で二往復の雑談ができる。</p></li>
         <li class="card"><h3><span class="status">第5段階</span><br>DJテト・Alexaのような選曲</h3>
-          <p>最初はMacに数曲の楽曲とタイトル・ボカロP・別名を揃え、音声指示で選曲・再生・停止・次の曲を実行する。再生元の利用条件や機能を確認してネット上の曲へ拡張し、曲リストから次のおすすめを選ぶ。曲別の演出は再生時刻に対応する表情・LED・動作の定義で追加する。<a href="#music-debug">音楽再生の既知の不具合</a>もこの段階で確認・修正する。</p>
+          <p>最初はMacに数曲の楽曲とタイトル・ボカロP・別名を揃え、音声指示で選曲・再生・停止・次の曲を実行する。再生元の利用条件や機能を確認してネット上の曲へ拡張し、曲リストから次のおすすめを選ぶ。曲別の演出は再生時刻に対応する表情・LED・動作の定義で追加する。詳細は<a href="#music-streaming">楽曲検索・ストリーミング再生の調査</a>を参照。<a href="#music-debug">音楽再生の既知の不具合</a>もこの段階で確認・修正する。</p>
           <p class="test"><strong>合格条件</strong> 「テトさん、ライアーダンサーを流して」で対象曲を再生し、停止・次の曲の指示にも応じる。</p></li>
         <li class="card"><h3><span class="status">第6段階</span><br>RAGによるボカロに詳しい会話</h3>
           <p>まず好きなテト曲10曲程度の曲名、作者、MVの特徴、考察、参照元を整理して検索できるようにする。会話AIが必要な情報を取り出して答える仕組みを検証し、知識を順次増やす。楽曲についての事実と考察を区別し、知らない内容には聞き返せるようにする。</p>
@@ -410,6 +411,43 @@
         </ol>
         <p>明日の最重要ゴールは、自分で用意したセリフをテトックちゃん本体が重音テトの声で話してくれること。</p>
       </article>
+    </section>
+    <section id="music-streaming" data-page="prototype">
+      <h2>DJテトの楽曲検索・ストリーミング再生</h2>
+      <p>2026年12月21日 調査。Alexaの音楽再生は、認識した音声命令を音楽配信サービスの楽曲カタログに照合し、再生できる曲を順次取得する仕組みを備えている。テトックちゃんでも、サーバー側で楽曲やボカロPを検索・選曲し、対応プレイヤーで再生する構成を検討する。<a href="https://developer.amazon.com/en-US/docs/alexa/music-skills/understand-the-music-skill-api.html">Alexa Music Skill API</a></p>
+      <div class="flow">「テトさん、原口沙輔さんのテト曲を流して」 → 音声認識・LLM → 曲名・ボカロP・歌唱キャラクターの検索 → 候補からランダム選曲 → 再生 → 首振り・表示・ドリル演出を同期</div>
+      <p>特定の曲、ボカロP、気分、重音テトの曲という条件で絞り込み、選曲リストを作成する。同一曲の連続再生を避け、再生が終わったら次の曲やおすすめに進める。検索で見つからない場合は確認する。</p>
+      <div class="grid">
+        <article class="card">
+          <h3>YouTube・YouTube Music</h3>
+          <p>YouTube Data APIで動画やプレイリストを検索し、IFrame Player APIで画面のある対応ブラウザから再生・停止・再生状態の取得を行える。YouTube Music専用の一般公開再生APIは今回の調査では確認できていない。公式アプリ・ブラウザでの再生を検討する。</p>
+          <p>YouTubeの開発者ポリシーでは音声の分離・ダウンロードやプレイヤーを隠したバックグラウンド再生が制限されているため、MVモードは公式プレイヤーを表示するMacやスマートフォンと連携する構成にする。</p>
+          <p><a href="https://developers.google.com/youtube/data/reference/rest/v3/search/list">検索API</a>・<a href="https://developers.google.com/youtube/iframe_api_reference">プレイヤーAPI</a>・<a href="https://developers.google.com/youtube/terms/developer-policies-guide">開発者ポリシー</a></p>
+        </article>
+        <article class="card">
+          <h3>ニコニコ動画</h3>
+          <p>公式のスナップショット検索APIを利用して、重音テトやボカロPのタグ、タイトルなどで動画候補を絞り込む。再生は動画ページや対応プレイヤーで行い、音の再生をCoreS3へ直接渡す公式手段は別途確認する。</p>
+          <p><a href="https://site.nicovideo.jp/search-api-docs/snapshot">スナップショット検索API v2</a></p>
+        </article>
+        <article class="card">
+          <h3>Spotify・Apple Music</h3>
+          <p>Spotify Web APIはPremium利用者の対応端末の再生制御に使える。Apple MusicはMusicKitで楽曲検索・対応アプリからの再生が可能。楽曲の品揃え、契約、認証、再生端末、演出連携の利用条件を確認して採用を検討する。</p>
+          <p><a href="https://developer.spotify.com/documentation/web-api/reference/start-a-users-playback">Spotify再生API</a>・<a href="https://developer.apple.com/musickit/">Apple MusicKit</a></p>
+        </article>
+        <article class="card">
+          <h3>自前サーバーからの音楽配信</h3>
+          <p>利用可能な楽曲ファイルをバリアフリーマップのサーバー（試作時はMac）に置き、Wi-Fi経由でCoreS3へストリーミングする。各曲を本体のフラッシュへ個別に書き込む手間を減らし、動的な選曲や曲の長さ・再生位置の管理を実現する。</p>
+          <p>顔モードの本体スピーカー再生と、曲固有のドリル・表情・首振り演出を試す入口として使う。合法的に利用できるファイル、配信形式、再生バッファ、通信途絶時の終了処理を確認する。</p>
+        </article>
+      </div>
+      <h3 style="margin-top: 1.25rem;">第5段階の実装順序</h3>
+      <ol>
+        <li>自前サーバー上の数曲をCoreS3に配信し、1曲を最後まで再生する。現在の音途切れ・首振りのずれ・終了表示の不具合を合わせて修正する。</li>
+        <li>曲名、作者、歌唱キャラクター、長さ、再生元を楽曲カタログに記録し、音声で指定曲・ボカロP・ランダム選曲、停止・曲送りをできるようにする。</li>
+        <li>YouTube・ニコニコの公式検索APIを追加し、検索候補を公式の再生経路へ渡す。まず画面のあるMacまたはスマートフォンでMV再生を試す。</li>
+        <li>再生状態・再生位置とテトの演出を同期する。顔モードの本体スピーカー再生や配信サービスとの連携は、各サービスの許可された再生方法を確認しながら拡張する。</li>
+      </ol>
+      <p class="test"><strong>目標</strong> 曲を本体に一曲ずつダウンロードしておかなくても、リクエストに応じて曲を見つけ、再生可能な経路で流し、次の曲まで案内してくれるDJテトを実現する。</p>
     </section>
   </main>
   <footer>Tetock-chan ／ スタックチャン × 重音テト 個人制作企画</footer>
