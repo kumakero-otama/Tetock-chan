@@ -321,7 +321,7 @@
             <dt>音声・発話との同期</dt>
             <dd>声の高さや大きさ、話す速さ、間の取り方、時刻付きの文字起こしを、映像の特徴量と同じ時間軸に沿って記録する。</dd>
             <dt>生体センサーによる拡張実験</dt>
-            <dd>M5Stackを用いた簡易ポリグラフの構想を活かし、希望する場合に心拍・皮膚電気活動（EDA/GSR）・呼吸の変化も測って比較する。日常の卓上利用はカメラとマイクから始める。</dd>
+            <dd>M5Stackを用いた簡易ポリグラフの構想を活かし、希望する場合に心拍・皮膚電気活動（EDA/GSR）・呼吸の変化も測って比較する。接触型センサーは独立したEye Lie Detectorの比較実験で利用する構想。日常の卓上利用では、身体へのセンサー装着を必要としないカメラとマイクを中心にする。</dd>
           </dl>
         </article>
         <article class="card">
@@ -339,6 +339,69 @@
         <li><strong>日常で使う。</strong> 本人の声かけへの返事を元に、適切なタイミングや頻度を調整する。反応の変化だけから嘘や気分を確定せず、推測が不確かな場合は自然に質問する。</li>
       </ol>
       <p>元企画の詳細は<a href="https://github.com/kumakero-otama/eye-lie-detector">Eye Lie Detectorリポジトリ</a>、<a href="https://github.com/kumakero-otama/eye-lie-detector/blob/b59a66757b69f3bf043976a265e1a58afaf22c04/index.html">参照した企画書（2026年12月21日確認）</a>を参照。</p>
+    </section>
+    <section id="emotion-study" data-page="emotion-research">
+      <h2>先行事例と、卓上ロボットに合う感情推測技術</h2>
+      <p>2026年12月21日 調査。テトックちゃんで目指すのは、センサーを装着せずに普通に会話しながら、相手の様子に気づいて寄り添える体験。現時点の第一候補は、音声認識した発話の内容・会話履歴と、声の調子・表情・行動を組み合わせる方式。生体センサーは独立した比較実験や、将来の非接触計測の候補として活かす。</p>
+      <h3 style="margin-top: 1.25rem;">実際の製品・会話AIの先行事例</h3>
+      <div class="grid">
+        <article class="card">
+          <h3>Pepper・LOVOT・aibo</h3>
+          <p>Pepperでは音声認識や表情認識を組み合わせて感情を推定する構想が紹介されている。LOVOTは声色や表情だけでは個人差が大きいとして、目線や接し方などの行動から気持ちを推測してふるまいを変える設計を説明している。aiboも画像・音・飼い主との交流に応じてふるまいを変化させる。</p>
+          <p>テトックちゃんでは、会話の内容、応答の間、顔の向き、タッチ操作、相手とのこれまでの交流から自然な反応を選ぶ設計を参考にする。</p>
+          <p><a href="https://www.softbank.jp/sbnews/entry/20140926_01">Pepper開発者インタビュー</a>・<a href="https://lovot.life/blog/article/6rdkyld4jh">LOVOTの感情認識に関する公式回答</a>・<a href="https://direct.sony.com/aibo-faq/">aibo公式FAQ</a></p>
+        </article>
+        <article class="card">
+          <h3>Hume AI・ElliQ</h3>
+          <p>Humeの音声会話AI EVIは、話し方や抑揚を応答に反映する先行例。2026年10月発表のExpression APIsは日本語を含む音声・表情の表出を数値化する。料金や利用条件を確認して比較実験の候補にできる。ElliQは利用者への自発的な話しかけや過去の会話を活用する卓上型コンパニオンの実例。</p>
+          <p>これらの製品事例は自然なコミュニケーション設計の参考になる。人の内面を正確に特定する性能は各資料で確立されていない。</p>
+          <p><a href="https://www.hume.ai/blog/introducing-expression-apis-give-your-ai-more-of-what-people-mean">Hume Expression APIs</a>・<a href="https://elliq.com/pages/faqs">ElliQ公式FAQ</a></p>
+        </article>
+      </div>
+      <h3 style="margin-top: 1.25rem;">テトックちゃんへの導入候補</h3>
+      <div class="grid">
+        <article class="card">
+          <p class="status">優先度：高 ／ 追加センサー不要</p>
+          <h3>発話・会話文脈＋音声の特徴</h3>
+          <p>まずSTTの文字起こしと直近の会話から、本人が何を話しているかをLLMで理解する。同時に声の高さ・強弱、話す速さ、休止、笑いなどを抽出し、声の調子の変化を会話文脈と組み合わせる。</p>
+          <p>SenseVoiceSmallは日本語STTと音声感情・音響イベントの分析を備える公開モデルで、自前サーバーで試せる候補。産総研の日本語音声基盤モデルKushinadaや研究モデルemotion2vecも比較する。日常的な日本語会話での性能や動作負荷は実機試験で確認する。</p>
+          <p><a href="https://github.com/QwenAudio/SenseVoice">SenseVoice公式リポジトリ</a>・<a href="https://www.aist.go.jp/aist_j/press_release/pr2025/pr20250310/pr20250310.html">産総研の日本語音声基盤モデル</a>・<a href="https://arxiv.org/abs/2312.15185">emotion2vec論文</a></p>
+        </article>
+        <article class="card">
+          <p class="status">優先度：中 ／ 内蔵カメラを活用</p>
+          <h3>顔・視線・動きの観察</h3>
+          <p>MediaPipe Face LandmarkerをMacまたはサーバーで実行し、顔の特徴点や表情を表す係数を取得する。笑顔、開眼度、顔の向きや動きといった手がかりを音声・会話に加える。顔が映っていない、画質が低い、逆光などの場合は映像の情報なしで応答できるようにする。</p>
+          <p>CoreS3には0.3MPカメラとデュアルマイクが搭載されている。まずMacのウェブカメラで検証してから、CoreS3の映像転送・音声取得、メモリ設定（現行ファームウェアはPSRAM無効）、首振り中の画質、顔の向き追従との両立を確認する。</p>
+          <p><a href="https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker">MediaPipe公式資料</a>・<a href="https://docs.m5stack.com/en/core/CoreS3">CoreS3仕様</a>・<a href="https://docs.m5stack.com/en/arduino/m5cores3/camera">CoreS3カメラの実装例</a></p>
+        </article>
+        <article class="card">
+          <p class="status">優先度：将来の実験</p>
+          <h3>カメラで非接触の心拍計測（rPPG）</h3>
+          <p>顔の皮膚色に現れる小さな時間変化から脈拍を推定する技術。身体に触れずに測れるため、将来は内蔵カメラで生理反応の変化を補助情報にできる可能性がある。</p>
+          <p>実用時には照明、体動、映像圧縮、カメラの画質に左右される。固定したMac用カメラと接触型心拍計で比較し、CoreS3の画質やフレームレート、ドリルLEDの光・首振りの影響を確かめる。品質の良い区間の情報だけを利用する。</p>
+          <p><a href="https://www.nature.com/articles/s41746-025-02192-y">rPPGの比較研究（npj Digital Medicine, 2025）</a></p>
+        </article>
+        <article class="card">
+          <p class="status">優先度：将来の実験 ／ 追加ハードウェア</p>
+          <h3>電波で呼吸・心拍を測るレーダー</h3>
+          <p>MITのEQ-Radioは電波反射から拍動・呼吸を抽出し、限定された実験条件で4種類の感情を分類した研究。装着不要という点が卓上ロボットに合う可能性がある。</p>
+          <p>Seeedの60GHz MR60BHA2は非接触で心拍・呼吸を測る製品候補だが、メーカーは睡眠など静止条件での利用を推奨し、着席や動作のある環境での誤差を説明している。テトックちゃんに取り付ける前に、机の上の固定センサーとして静止時の値を検証する。</p>
+          <p><a href="https://eqradio.csail.mit.edu/files/eqradio-paper.pdf">MIT EQ-Radio論文</a>・<a href="https://wiki.seeedstudio.com/getting_started_with_mr60bha2_mmwave_kit/">Seeed MR60BHA2公式資料</a></p>
+        </article>
+      </div>
+      <h3 style="margin-top: 1.25rem;">感情をどう推測するか</h3>
+      <p>MELD研究では会話の音声・映像・文字情報を組み合わせ、発話ごとの感情認識を検討している。ドラマを用いた研究であり、実生活の日本語雑談で同じ性能が出るかは要検証。顔の動きと感情を一対一で対応づけることには科学的な限界もある。<a href="https://aclanthology.org/P19-1050/">MELD論文</a>・<a href="https://journals.sagepub.com/doi/10.1177/1529100619832930">顔の動きからの感情推定に関する研究レビュー</a></p>
+      <div class="flow">CoreS3の音声・カメラ → サーバーのSTT・音声特徴量・顔特徴量 → 発話内容と会話履歴、本人の普段の状態を照合 → LLMが状況に合う返答を考える → VOICEPEAKで自然に声をかける</div>
+      <p>例えば「大丈夫」と言っていても、声が普段より弱く返答が短いなら、「今日ちょっと疲れてる？ 無理してない？」と自然に確かめる。本人が元気だと答えたら受け止めて会話を続ける。感情モデルの出力は観察情報として扱い、心拍や視線から嘘や感情を確定しない。本人の説明を最優先にする。</p>
+      <h3 style="margin-top: 1.25rem;">具体的な開発・検証順序</h3>
+      <ol>
+        <li><strong>Eye Lie Detectorでの基礎実験。</strong> 一時的に心拍・EDA/GSR・呼吸センサーを装着し、カメラ・マイクも同期させて、安静、普通の雑談、楽しい会話、緊張を伴う課題などの変化を比較する。本人の感想・状況をラベルとして記録する。</li>
+        <li><strong>テトックちゃんの最小試作。</strong> Mac側でSTTと会話履歴だけを使い、相手の状態を考慮した返答を試す。音声・会話機能完成後に取り組み、センサー実験の完了を待たずに進められる。</li>
+        <li><strong>音声と映像を追加。</strong> SenseVoiceSmallなどの音声モデルと顔特徴検出を個別に試し、文字起こしのみ、声の特徴追加、映像追加の順に比較する。本人の申告と照合し、信頼度の低いケースや誤認識を調べる。声・表情の個人差が大きい場合は平常時との比較を使う。</li>
+        <li><strong>卓上実機に統合。</strong> 検証できた解析を自前サーバーで実行し、会話・自発的な声かけ設定と連携する。録音と自身の音声再生が干渉しないか、処理時間や通信量も計測する。原音・画像は必要に応じて一時的に処理し、記録は本人の希望に合わせる。</li>
+        <li><strong>非接触生体計測を研究。</strong> rPPGやレーダーは独立した比較実験を経て、日常会話の役に立つ場合に限り追加候補とする。</li>
+      </ol>
+      <p class="test"><strong>評価目標</strong> 感情ラベルの正解率だけでなく、本人が声かけを自然だと感じたか、間違った推測を押しつけなかったか、普段の卓上利用で邪魔にならなかったかも確認する。追加ハードウェアの購入は初期試作に必須としない。</p>
     </section>
     <section id="architecture">
       <h2>システム構成</h2>
@@ -434,7 +497,7 @@
           <p>まず好きなテト曲10曲程度の曲名、作者、MVの特徴、考察、参照元を整理して検索できるようにする。会話AIが必要な情報を取り出して答える仕組みを検証し、知識を順次増やす。<a href="#personal-memory">雑談で覚えた好み</a>を活用した自発的な会話と楽曲提案も試作する。楽曲についての事実と考察を区別し、知らない内容には聞き返せるようにする。</p>
           <p class="test"><strong>合格条件</strong> 作品を特定して具体的な話題を交わし、曲同士の関係を根拠に沿って説明できる。</p></li>
         <li class="card"><h3><span class="status">第7段階　別プロジェクトと並行可</span><br>感情推測と日常の声かけ</h3>
-          <p>Eye Lie Detectorでカメラ・マイクの計測を独立して試し、本人の状態の申告と比較する。普段との違いや会話の流れをMacで処理し、検証できた範囲からテトックちゃんに接続する。並行して<a href="#face-tracking">カメラによる顔追従</a>も試作する。</p>
+          <p>Eye Lie Detectorでカメラ・マイクの計測を独立して試し、本人の状態の申告と比較する。普段との違いや会話の流れをMacで処理し、検証できた範囲からテトックちゃんに接続する。並行して<a href="#face-tracking">カメラによる顔追従</a>も試作する。<a href="#emotion-study">先行事例と具体的な実装順序</a>に沿い、まず会話文脈と音声、次にカメラ、最後に非接触生体計測を検討する。</p>
           <p class="test"><strong>合格条件</strong> 何度かの会話で本人の様子に合った声かけができ、誤った推測は本人の返答から訂正できる。</p></li>
         <li class="card"><h3><span class="status">第8段階</span><br>卓上で使い込む</h3>
           <p>通信の自動再接続、音量、イヤホン、Studyplusの連携可否を検証する。<a href="#display-status">バッテリー残量・充電状態の表示と充電の声かけ</a>も追加する。面発光、アホ毛の演出、ドリル可動機構、MV／顔モードも必要に応じて実装する。</p>
