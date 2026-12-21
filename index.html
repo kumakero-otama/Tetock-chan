@@ -78,9 +78,20 @@
       box-shadow: 0 .55rem #922c50;
     }
     .face i { width: .6rem; height: 1.05rem; border-radius: 1rem; background: #fff1df; }
-    nav { display: flex; flex-wrap: wrap; gap: .5rem 1.35rem; padding: 1.15rem .2rem 0; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1rem 0; }
+    nav a { display: block; padding: .55rem .9rem; border-radius: .6rem; text-decoration: none; border: 1px solid var(--line); background: #fffaf6; }
+    nav a[aria-current="page"] { color: white; background: var(--accent); border-color: var(--accent); }
+    nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .roadmap { list-style: none; padding: 0; display: grid; gap: .8rem; }
+    .roadmap li { margin: 0; }
+    .roadmap h3 { margin-bottom: .5rem; }
+    .status { font-size: .85rem; color: var(--accent); font-weight: 700; }
+    .test { color: var(--muted); }
+    .flow { margin-top: 1rem; background: #fffaf6; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; font-weight: 700; line-height: 2; }
+    .page-switcher { width: min(68rem, 100% - 2rem); margin-inline: auto; position: sticky; top: 0; z-index: 2; background: var(--paper); }
+    [hidden] { display: none !important; }
     a { color: var(--accent); text-underline-offset: .22em; font-weight: 700; }
-    section { padding-block: 1.7rem 2rem; border-top: 1px solid var(--line); }
+    section { scroll-margin-top: 7rem; padding-block: 1.7rem 2rem; border-top: 1px solid var(--line); }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; margin-top: 1rem; }
     .card { background: #fffaf6; border: 1px solid var(--line); border-radius: .9rem; padding: 1.15rem; }
     dl { margin: 1rem 0 0; }
@@ -103,6 +114,7 @@
       .hero { background: white; color: black; border: 1px solid #777; }
       .eyebrow, figcaption { color: #333; }
       nav { display: none; }
+      main > section[hidden] { display: block !important; }
       h2 { break-after: avoid; }
       .card { break-inside: avoid; }
     }
@@ -126,16 +138,14 @@
         <figcaption>ツインドリルとアホ毛の外観イメージ</figcaption>
       </figure>
     </div>
-    <nav aria-label="企画書の目次">
-      <a href="#concept">使い方</a>
-      <a href="#body">外観と機構</a>
-      <a href="#software">声と再生</a>
-      <a href="#shows">曲別演出</a>
-      <a href="#conversation">会話AI・感情推測</a>
-      <a href="#emotion-research">感情推測の実装構想</a>
-      <a href="#prototype">試作の順番</a>
-    </nav>
   </header>
+  <nav class="page-switcher" aria-label="企画書の目次">
+      <a href="#concept">概要・外観</a>
+      <a href="#software">音声・音楽</a>
+      <a href="#conversation">会話AI</a>
+      <a href="#emotion-research">感情推測</a>
+      <a href="#prototype">開発計画</a>
+  </nav>
   <main>
     <section id="concept">
       <h2>机の上で、ふたつの楽しみ方</h2>
@@ -150,7 +160,7 @@
         </article>
       </div>
     </section>
-    <section id="body">
+    <section id="body" data-page="concept">
       <h2>外観と機構</h2>
       <div class="grid">
         <article class="card">
@@ -176,7 +186,7 @@
         <dd>MVモードでは画面の中でMVを表示し、顔モードでは画面にテトの顔だけを出して、筐体全体でテトを表現する。すみっコぐらしのたまごっちで、とかげが画面の中にいるときと、デバイス全体がとかげになるときの感覚をイメージする。</dd>
       </dl>
     </section>
-    <section id="shows">
+    <section id="shows" data-page="software">
       <h2>曲に合わせた表情と動き</h2>
       <dl class="songs">
         <dt>ライアーダンサー</dt><dd>再生時にサングラスをかけた顔になる。</dd>
@@ -241,16 +251,74 @@
       <p>元企画の詳細は<a href="https://github.com/kumakero-otama/eye-lie-detector">Eye Lie Detectorリポジトリ</a>、<a href="https://github.com/kumakero-otama/eye-lie-detector/blob/b59a66757b69f3bf043976a265e1a58afaf22c04/index.html">参照した企画書（2026年12月21日確認）</a>を参照。</p>
     </section>
     <section id="prototype">
-      <h2>試作の順番</h2>
-      <ol>
-        <li><strong>本体を動かす。</strong> 手元の部品で組み立て、画面表示と音声出力を確認する。</li>
-        <li><strong>テトのシルエットを作る。</strong> 側面の寸法を測り、固定式ツインドリルとアホ毛を取り付ける。</li>
-        <li><strong>声と曲をつなぐ。</strong> VOICEPEAKの音声再生と音声認識を試し、まず一曲をリクエストで再生して表情を変える。</li>
-        <li><strong>机の上で使い込む。</strong> タイマー、雑談、選曲のおすすめ、表示モードを足し、面発光やドリルの可動化は機構と演出を一緒に試す。</li>
-        <li><strong>趣味仲間としての会話を深める。</strong> テト曲の知識ベースを試作し、歌詞やMVの具体的な話題への応答を検証する。カメラ・マイクから推測した様子に合わせて、自然な声かけができるかも試す。</li>
+      <h2>開発ロードマップ</h2>
+      <p>2026年12月21日時点。今あるテトックちゃんを土台に、まず声と操作の共通基盤を作り、小さな機能を一つずつ実機で動かしてから組み合わせる。</p>
+      <article class="card">
+        <h3>現在の到達点</h3>
+        <p><span class="status">実装済み</span> CoreS3ベースのスタックチャンにLEDツインドリルとアホ毛を取り付け、テト風の顔・視線・首の動きを表示できている。顔をタップすると、フラッシュに書き込んだ「無限ループのうた」が再生・停止し、再生中は音符表示と首振りも行う。USBシリアルの P/S コマンドで再生・停止できる。</p>
+        <p>現在の実装は<a href="https://github.com/kumakero-otama/Tetock-chan/tree/main/firmware/drill_led_cores3">CoreS3ファームウェア</a>を参照。</p>
+      </article>
+      <div class="flow">CoreS3（顔・LED・サーボ・マイク・スピーカー・タイマー） ⇄ USB / Wi-Fi ⇄ Mac（音声認識・会話AI・VOICEPEAK・楽曲検索・RAG）</div>
+      <p>初期の重い処理はMacに集め、まずUSBで接続・確認する。動作が安定してからWi-Fiに移し、必要な範囲でCoreS3側へ処理を移す。タイマーは通信が切れてもCoreS3単体で続けられる設計にする。</p>
+      <ol class="roadmap">
+        <li class="card"><h3><span class="status">第1段階　12月22日</span><br>VOICEPEAKでテトの声を出す</h3>
+          <p>VOICEPEAK重音テトが届いたらMacに導入し、「こんにちは」「タイマーをセットしたよ」の短い音声を生成する。WAV出力と、利用できる自動合成方法を確認する。現在の楽曲用PCM（24kHz・モノラル・16bit）に合わせた短い音声でCoreS3のスピーカーから再生する。既存曲を消さずに転送・再生する小さな仕組みを試す。</p>
+          <p class="test"><strong>合格条件</strong> テトックちゃん本体から重音テトの声が聞こえ、既存の曲も再生できる。</p></li>
+        <li class="card"><h3><span class="status">第2段階</span><br>操作の共通基盤とタイマー</h3>
+          <p>タップやUSBから「曲の再生・停止」「タイマー開始・残り時間・キャンセル」「ストップウォッチ」を同じ操作として呼び出せるようにする。今の顔・LED・首振りが止まらないよう、状態を管理し、タイマー終了時にテトの声で知らせる。</p>
+          <p class="test"><strong>合格条件</strong> 1分タイマーが正確に進み、曲を聴いていても終了通知が来る。停止や再設定もできる。</p></li>
+        <li class="card"><h3><span class="status">第3段階</span><br>音声認識とウェイクワード「テトさん」</h3>
+          <p>まずタップで録音を開始してMacで文字起こしし、「3分タイマーかけて」「曲を流して」「止めて」を実行する。次にウェイクワード「テトさん」を検出する機能を追加し、呼ばれたら聞き取り、応答し、待機に戻る。音楽や自身の声で誤反応しないか検証する。</p>
+          <p class="test"><strong>合格条件</strong> 「テトさん、3分タイマーかけて」で動作し、無関係な会話では起動しない。</p></li>
+        <li class="card"><h3><span class="status">第4段階</span><br>AIスタックチャンとして会話する</h3>
+          <p>文字起こし→Macの会話AI→VOICEPEAKで音声合成→本体で再生をつなぐ。まず一問一答、次に会話履歴と聞き直しを実装。聞く・考える・話す・待機する状態に応じてテトの顔や動きを変え、通信失敗や返答の途中停止も扱う。</p>
+          <p class="test"><strong>合格条件</strong> 「テトさん」と呼び、自然な音声で二往復の雑談ができる。</p></li>
+        <li class="card"><h3><span class="status">第5段階</span><br>DJテト・Alexaのような選曲</h3>
+          <p>最初はMacに数曲の楽曲とタイトル・ボカロP・別名を揃え、音声指示で選曲・再生・停止・次の曲を実行する。再生元の利用条件や機能を確認してネット上の曲へ拡張し、曲リストから次のおすすめを選ぶ。曲別の演出は再生時刻に対応する表情・LED・動作の定義で追加する。</p>
+          <p class="test"><strong>合格条件</strong> 「テトさん、ライアーダンサーを流して」で対象曲を再生し、停止・次の曲の指示にも応じる。</p></li>
+        <li class="card"><h3><span class="status">第6段階</span><br>RAGによるボカロに詳しい会話</h3>
+          <p>まず好きなテト曲10曲程度の曲名、作者、MVの特徴、考察、参照元を整理して検索できるようにする。会話AIが必要な情報を取り出して答える仕組みを検証し、知識を順次増やす。楽曲についての事実と考察を区別し、知らない内容には聞き返せるようにする。</p>
+          <p class="test"><strong>合格条件</strong> 作品を特定して具体的な話題を交わし、曲同士の関係を根拠に沿って説明できる。</p></li>
+        <li class="card"><h3><span class="status">第7段階　別プロジェクトと並行可</span><br>感情推測と日常の声かけ</h3>
+          <p>Eye Lie Detectorでカメラ・マイクの計測を独立して試し、本人の状態の申告と比較する。普段との違いや会話の流れをMacで処理し、検証できた範囲からテトックちゃんに接続する。</p>
+          <p class="test"><strong>合格条件</strong> 何度かの会話で本人の様子に合った声かけができ、誤った推測は本人の返答から訂正できる。</p></li>
+        <li class="card"><h3><span class="status">第8段階</span><br>卓上で使い込む</h3>
+          <p>通信の自動再接続、音量、イヤホン、Studyplusの連携可否を検証する。面発光、アホ毛の演出、ドリル可動機構、MV／顔モードも必要に応じて実装する。</p>
+          <p class="test"><strong>合格条件</strong> 勉強や作業中に長時間使っても、タイマー・会話・音楽・演出が安定して動く。</p></li>
       </ol>
+      <article class="card">
+        <h3>明日（12月22日）の優先順位</h3>
+        <ol>
+          <li>現行の曲・タップ・顔・LEDの動きを確認して、復元できる状態を確保する。</li>
+          <li>VOICEPEAKをMacで起動し、短いセリフを合成・保存する。自動合成方法も確認する。</li>
+          <li>その音声を本体のスピーカーから鳴らす。USBでの転送・再生方法を検討する。</li>
+          <li>時間が余れば、合成した声で終了を知らせる1分タイマーを作る。</li>
+        </ol>
+        <p>明日の最重要ゴールは、自分で用意したセリフをテトックちゃん本体が重音テトの声で話してくれること。</p>
+      </article>
     </section>
   </main>
   <footer>Tetock-chan ／ スタックチャン × 重音テト 個人制作企画</footer>
+  <script>
+    const sections = [...document.querySelectorAll('main > section')];
+    const links = [...document.querySelectorAll('.page-switcher a')];
+    function showPage() {
+      const target = sections.find(section => '#' + section.id === location.hash);
+      const page = target ? (target.dataset.page || target.id) : 'concept';
+      for (const section of sections) {
+        section.hidden = (section.dataset.page || section.id) !== page;
+      }
+      for (const link of links) {
+        if (link.hash === '#' + page) {
+          link.setAttribute('aria-current', 'page');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      }
+      if (target) target.scrollIntoView({block: 'start'});
+    }
+    window.addEventListener('hashchange', showPage);
+    showPage();
+  </script>
 </body>
 </html>
