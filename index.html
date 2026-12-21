@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tetock-chan｜卓上ロボット企画書</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fbf5ed;
+      --ink: #291f25;
+      --muted: #68555f;
+      --accent: #a51d48;
+      --line: #dbc9c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 1rem/1.8 system-ui, sans-serif;
+    }
+    header, main, footer { width: min(68rem, 100% - 2rem); margin-inline: auto; }
+    header { padding-block: clamp(2.5rem, 8vw, 6rem) 2rem; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr;
+      align-items: center;
+      gap: 2rem;
+      padding: clamp(1.5rem, 5vw, 4rem);
+      background: #311725;
+      color: #fff4ef;
+      border-radius: 1.5rem;
+    }
+    h1, h2, h3 { line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+    h1 { font-size: clamp(2rem, 7vw, 5rem); letter-spacing: -.055em; }
+    h2 { font-size: clamp(1.5rem, 4vw, 2.2rem); }
+    h3 { font-size: 1.15rem; }
+    p { margin-block: .75rem 0; }
+    .eyebrow { color: #ffacba; font-weight: 700; margin: 0 0 .65rem; }
+    .tagline { font-size: 1.22rem; font-weight: 700; }
+    figure { margin: 0; text-align: center; }
+    figcaption { color: #ffd0d7; font-size: .85rem; margin-top: 1rem; }
+    .robot {
+      display: grid;
+      position: relative;
+      grid-template-columns: 1fr 2.6fr 1fr;
+      align-items: center;
+      max-width: 17rem;
+      margin: 1.5rem auto 0;
+    }
+    .robot::before {
+      content: "";
+      position: absolute;
+      width: 1.1rem;
+      height: 2.25rem;
+      left: 50%;
+      top: -1.75rem;
+      border-radius: 80% 35% 0 0;
+      background: #ff7693;
+      transform: rotate(22deg);
+    }
+    .drill {
+      height: 5.45rem;
+      background: repeating-linear-gradient(160deg, #ff9cb0 0 6px, #c83561 7px 15px);
+      clip-path: polygon(0 0, 100% 10%, 64% 100%);
+    }
+    .drill:last-child { transform: scaleX(-1); }
+    .face {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 21%;
+      aspect-ratio: 1.55;
+      background: #20131c;
+      border: .4rem solid #ff7693;
+      border-radius: 1rem;
+      box-shadow: 0 .55rem #922c50;
+    }
+    .face i { width: .6rem; height: 1.05rem; border-radius: 1rem; background: #fff1df; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1.35rem; padding: 1.15rem .2rem 0; }
+    a { color: var(--accent); text-underline-offset: .22em; font-weight: 700; }
+    section { padding-block: 1.7rem 2rem; border-top: 1px solid var(--line); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; margin-top: 1rem; }
+    .card { background: #fffaf6; border: 1px solid var(--line); border-radius: .9rem; padding: 1.15rem; }
+    dl { margin: 1rem 0 0; }
+    dt { font-weight: 750; }
+    dd { margin: .15rem 0 .85rem; }
+    dd:last-child { margin-bottom: 0; }
+    .songs { display: grid; grid-template-columns: minmax(9rem, 1fr) 3fr; }
+    .songs > * { border-bottom: 1px solid var(--line); margin: 0; padding: .55rem 0; }
+    ol { padding-left: 1.45rem; margin: 1rem 0 0; }
+    li + li { margin-top: .55rem; }
+    footer { padding-block: 0 2rem; color: var(--muted); }
+    @media (max-width: 42rem) {
+      .hero, .grid { grid-template-columns: 1fr; }
+      .songs { grid-template-columns: 1fr; }
+      .songs dt { border: 0; padding-bottom: 0; }
+      .songs dd { padding-top: .1rem; }
+    }
+    @media print {
+      header { padding-top: 0; }
+      .hero { background: white; color: black; border: 1px solid #777; }
+      .eyebrow, figcaption { color: #333; }
+      nav { display: none; }
+      h2 { break-after: avoid; }
+      .card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">卓上ロボット企画書</p>
+        <h1>Tetock-chan</h1>
+        <p class="tagline">机の上に、テトの声で話す相棒を。</p>
+        <p>スタックチャンと重音テトが好きだから、ふたつを掛け合わせた自分だけのロボットを作りたい。勉強や作業をそばで手伝い、好きなテト曲を表情と光で演出してくれる、ツインドリルとアホ毛のスタックチャン。</p>
+      </div>
+      <figure>
+        <div class="robot" aria-hidden="true">
+          <div class="drill"></div>
+          <div class="face"><i></i><i></i></div>
+          <div class="drill"></div>
+        </div>
+        <figcaption>ツインドリルとアホ毛の外観イメージ</figcaption>
+      </figure>
+    </div>
+    <nav aria-label="企画書の目次">
+      <a href="#concept">使い方</a>
+      <a href="#body">外観と機構</a>
+      <a href="#software">声と再生</a>
+      <a href="#shows">曲別演出</a>
+      <a href="#conversation">会話AI・感情推測</a>
+      <a href="#prototype">試作の順番</a>
+    </nav>
+  </header>
+  <main>
+    <section id="concept">
+      <h2>机の上で、ふたつの楽しみ方</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>卓上お助けテト</h3>
+          <p>タイマーやストップウォッチで勉強・作業を支え、ひと息つきたいときはAIスタックチャンのように雑談できる。Studyplusに学習時間を記録できれば、2階へスマホを持っていかずに済む。連携方法は要調査。</p>
+        </article>
+        <article class="card">
+          <h3>DJテト</h3>
+          <p>「○○を歌って」と声をかけると、重音テトの曲に限って再生。曲が終わったら、同じボカロPの曲や雰囲気が近い曲をおすすめしてくれる。曲によって、テトの表情やドリルの光り方も変わる。</p>
+        </article>
+      </div>
+    </section>
+    <section id="body">
+      <h2>外観と機構</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>本体と側面の固定</h3>
+          <p>手元で見つかった未組み立てのスタックチャン部品一式と、手元のM5Stackで試作する。赤いM5Stack FIREはテトらしい配色で、内蔵LEDも演出に使えそう。手元のFIREは故障しているため、将来の候補にする。</p>
+          <p>猫耳パーツを収める筐体を3Dプリントし、スタックチャンの側面にどう固定するかを検討する。まず固定式で組み、余裕があればドリルの角度も動かせるようにする。</p>
+        </article>
+        <article class="card">
+          <h3>光るツインドリルとアホ毛</h3>
+          <p>左右に下向きの細長い三角形を配置。M5猫耳4枚を片側2枚ずつ表裏に配置し、四角錐風のプリント筐体でまとめる。初号機は縁のLEDで試し、将来は面全体が光る仕様にして模様も表現したい。</p>
+          <p>アホ毛は必須。長いLEDバーに収まりが悪ければ、短いLEDや小さな導光パーツを候補にする。</p>
+        </article>
+      </div>
+    </section>
+    <section id="software">
+      <h2>声と再生</h2>
+      <dl>
+        <dt>VOICEPEAK 重音テトで受け答え</dt>
+        <dd>音声認識で曲のリクエストや雑談を受け付ける。VOICEPEAK 重音テトは購入予定。合成はPCなどで行い、音声をスタックチャン側で鳴らす構成を候補にして、実機でつなぎ方を確認する。</dd>
+        <dt>ネット上のテト曲とイヤホン</dt>
+        <dd>ネット上のテト曲を再生できるよう、再生元と接続方法を決める。Bluetoothイヤホンは使用する本体・再生機器との接続可否を確認。有線はイヤホンジャック付きのM5Stack用Audioモジュールを候補にする。</dd>
+        <dt>MVモードと顔モード</dt>
+        <dd>MVモードでは画面の中でMVを表示し、顔モードでは画面にテトの顔だけを出して、筐体全体でテトを表現する。すみっコぐらしのたまごっちで、とかげが画面の中にいるときと、デバイス全体がとかげになるときの感覚をイメージする。</dd>
+      </dl>
+    </section>
+    <section id="shows">
+      <h2>曲に合わせた表情と動き</h2>
+      <dl class="songs">
+        <dt>ライアーダンサー</dt><dd>再生時にサングラスをかけた顔になる。</dd>
+        <dt>テトリス</dt><dd>顔の表示で目をぐるぐる回す。</dd>
+        <dt>弱者のマーチ・ぐぬぬ</dt><dd>ドリル面の色や模様を曲に合わせて変える。「弱者のマーチ」ではMVのドリルの模様に合わせる。</dd>
+        <dt>ウルトラトレーラー</dt><dd>該当する歌のタイミングで、顔の表示に包帯が巻かれる。</dd>
+        <dt>サイエンス</dt><dd>可動機構ができたら、MVのようにドリルをすばやく下げる。</dd>
+      </dl>
+    </section>
+    <section id="conversation">
+      <h2>ボカロ好きの仲間として話せるAI</h2>
+      <p>2026年12月21日 追加企画。重音テトの声で話すだけでなく、ボカロ好きの友達のように深く語り合え、机の前にいる人の気分にも寄り添ってくれるテトックちゃんを目指す。</p>
+      <div class="grid">
+        <article class="card">
+          <h3>重音テト・ボカロ楽曲に詳しいAI</h3>
+          <p>RAG（検索拡張生成）などを活用し、重音テトを中心に日本のボカロ文化に関する楽曲、歌詞、MV、ボカロP、制作背景、楽曲同士の関連性を検索できる知識基盤を作る。</p>
+          <p>「この曲のラスサビの歌詞が、あの曲とつながっていて良かったよね」といった具体的な感想にも、会話の文脈を理解して自然に共感したり、考察を深めたりできるようにする。事実と考察を区別し、根拠が見つからない場合は自然に聞き返すことで、知識の食い違いを減らす。</p>
+          <p>目標は、ボカロ好きの人が趣味仲間として違和感なく話せる会話の深さと正確さ。</p>
+        </article>
+        <article class="card">
+          <h3>相手の気分や様子に寄り添うAI</h3>
+          <p>カメラの映像やマイクの音声から、表情、視線、声の調子、話し方などを参考に、相手が楽しそうか、疲れていそうか、緊張していそうかを推測し、状況に合った声かけをVOICEPEAK 重音テトの声で行う。</p>
+          <dl>
+            <dt>楽しそうなとき</dt><dd>「今日元気そうだけど、何かいいことあったの？」</dd>
+            <dt>疲れていそうなとき</dt><dd>「今日大変そうだね。大丈夫？」</dd>
+            <dt>返答に迷っているようなとき</dt><dd>「ちょっと答えにくかった？ 無理しなくていいよ」</dd>
+          </dl>
+          <p>視線が泳ぐ、返答にためらいがあるといった様子も会話の手がかりにする。そこから感情や嘘を断定せず、本人への自然な問いかけで確かめる。</p>
+        </article>
+      </div>
+      <p>卓上お助けテトの雑談やDJテトの選曲・楽曲紹介にも、この知識とコミュニケーション機能を活かしたい。</p>
+    </section>
+    <section id="prototype">
+      <h2>試作の順番</h2>
+      <ol>
+        <li><strong>本体を動かす。</strong> 手元の部品で組み立て、画面表示と音声出力を確認する。</li>
+        <li><strong>テトのシルエットを作る。</strong> 側面の寸法を測り、固定式ツインドリルとアホ毛を取り付ける。</li>
+        <li><strong>声と曲をつなぐ。</strong> VOICEPEAKの音声再生と音声認識を試し、まず一曲をリクエストで再生して表情を変える。</li>
+        <li><strong>机の上で使い込む。</strong> タイマー、雑談、選曲のおすすめ、表示モードを足し、面発光やドリルの可動化は機構と演出を一緒に試す。</li>
+        <li><strong>趣味仲間としての会話を深める。</strong> テト曲の知識ベースを試作し、歌詞やMVの具体的な話題への応答を検証する。カメラ・マイクから推測した様子に合わせて、自然な声かけができるかも試す。</li>
+      </ol>
+    </section>
+  </main>
+  <footer>Tetock-chan ／ スタックチャン × 重音テト 個人制作企画</footer>
+</body>
+</html>
