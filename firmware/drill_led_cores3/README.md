@@ -40,3 +40,51 @@ USBシリアルでは `R` がLED点灯、`P` が再生、`S` が停止、`L` が
 目・口などを個別に描く構成は
 [M5Stack公式StackChanのアバター](https://github.com/m5stack/StackChan/tree/main/firmware/main/stackchan/avatar)
 を参考にしています。顔は `TetoFace.h` に実装しています。
+
+## VOICEPEAK重音テトのセリフをUSBで再生（試作）
+
+MacにVOICEPEAK重音テトをインストール・認証し、CoreS3へこのスケッチを書き込んでください。
+楽曲の再生を停止し、Arduinoのシリアルモニタを閉じた状態で実行します。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install pyserial
+.venv/bin/python speak.py "こんにちは！重音テトだよ。" --port /dev/cu.usbmodem3101
+```
+
+MacでVOICEPEAKの非対話コマンドを呼び出し、WAVを16kHz・モノラル・16bit PCMへ変換します。
+USBで本体へ転送したPCMはRAMから再生し、終了後に解放します。最長10秒で、
+空きメモリやPSRAMの設定によって再生可能な長さは異なります。
+## Wi-Fi経由でセリフを再生
+
+最初の一回だけCoreS3をUSBに接続してネットワークを設定します。
+Wi-FiのSSID・パスワードは入力時に本体へ渡し、本体のNVSに保存されます。
+Macには接続用トークンとホスト名を保存します。
+
+```sh
+.venv/bin/python configure_wifi.py --port /dev/cu.usbmodem3101
+.venv/bin/python speak.py "こんにちは！重音テトだよ。"
+```
+
+CoreS3とMacが同じネットワークに接続された後はUSBケーブルを抜いても再生できます。
+ホスト名が解決しない場合は、設定時に表示されたIPアドレスを `--host` で指定できます。
+USB接続で喋らせる場合は `--port` を指定します。
+Wi-Fiはローカルネットワーク内の利用を想定し、TCPポート8765を使います。音声・認証トークンの転送は暗号化されていないため、外部へポートを公開しないでください。
+楽曲の停止中にセリフを送信し、最長10秒の音声をメモリに受け取って再生します。
+
+## ウェイクワード「テトさん」の試作
+
+音声認識の初期試作はMacのマイクで日本語音声を認識し、Wi-Fi経由で本体へ呼びかけを通知します。
+本体は素早く上を向き、左右に首を振ってから普段の待機姿勢へ戻ります。
+CoreS3内蔵マイクによる録音や、応答会話の認識は次の段階です。
+
+```sh
+.venv/bin/python -m pip install 'vosk==0.3.44' sounddevice
+mkdir -p "$HOME/.local/share/tetock-chan/models"
+curl -fL https://alphacephei.com/vosk/models/vosk-model-small-ja-0.22.zip -o /tmp/vosk-model-small-ja-0.22.zip
+unzip /tmp/vosk-model-small-ja-0.22.zip -d "$HOME/.local/share/tetock-chan/models"
+.venv/bin/python wake.py
+```
+
+Macのマイク利用が初めての場合は、macOSのマイク許可が必要です。Wi-Fi設定前は `wake.py --port /dev/cu.usbmodem3101` でUSB経由の反応を試せます。
+USBシリアルで `A` を送ると、ウェイクワード反応の動きだけを試すこともできます。

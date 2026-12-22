@@ -2,6 +2,10 @@
 #include <M5StackChan.h>
 #include <esp_partition.h>
 #include <esp_random.h>
+#include <esp_heap_caps.h>
+#include <WiFi.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
 
 #include "TetoFace.h"
 
@@ -10,6 +14,12 @@ constexpr uint8_t kDataPin = 2;  // Port A yellow wire (SDA).
 constexpr uint8_t kBrightness = 12;  // Out of 255.
 constexpr uint32_t kStepIntervalMs = 25;
 constexpr uint8_t kMusicChannel = 0;
+constexpr uint8_t kVoiceChannel = 1;
+constexpr uint32_t kVoiceSampleRate = 16000;
+constexpr size_t kVoiceChunkSize = 128;
+constexpr size_t kWifiTokenLength = 32;
+constexpr uint16_t kVoicePort = 8765;
+constexpr uint32_t kMaxVoiceBytes = kVoiceSampleRate * sizeof(int16_t) * 10;
 constexpr uint32_t kSongSampleRate = 24000;
 constexpr size_t kWavHeaderSize = 44;
 constexpr uint32_t kExpressionIntervalMs = 5000;
@@ -33,10 +43,17 @@ const int16_t *songSamples = nullptr;
 size_t songSampleCount = 0;
 esp_partition_mmap_handle_t songMapping;
 bool playing = false;
+int16_t *voiceSamples = nullptr;
+WiFiServer voiceServer(kVoicePort);
+WiFiClient voiceClient;
+String wifiToken;
+bool wifiListening = false;
 uint32_t lastHeadTurnAt = 0;
 int headYawTarget = 0;
 int headPitchTarget = kUpwardPitch;
 uint32_t idleHeadIntervalMs = kIdleHeadMinMs;
+uint8_t wakePhase = 0;
+uint32_t wakePhaseAt = 0;
 
 uint32_t wavUint32(const uint8_t *bytes) {
   return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
@@ -70,10 +87,10 @@ void loadSong() {
   }
 }
 
-void moveHead(int yaw, int pitch) {
+void moveHead(int yaw, int pitch, int speed = kHeadSpeed) {
   headYawTarget = yaw;
   headPitchTarget = pitch;
-  M5StackChan.Motion.move(yaw, pitch, kHeadSpeed);
+  M5StackChan.Motion.move(yaw, pitch, speed);
 }
 
 void scheduleIdleHeadTurn() {
@@ -97,6 +114,33 @@ void updateIdleHead(uint32_t now) {
   scheduleIdleHeadTurn();
 }
 
+void startWakeReaction() {
+  wakePhase = 1;
+  wakePhaseAt = millis();
+  moveHead(0, 240, 700);
+  Serial.println("WAKE OK");
+}
+
+void updateWakeReaction(uint32_t now) {
+  const uint32_t elapsed = now - wakePhaseAt;
+  if (wakePhase == 1 && elapsed >= 320) {
+    moveHead(-160, 240, 700);
+  } else if (wakePhase == 2 && elapsed >= 450) {
+    moveHead(160, 240, 700);
+  } else if (wakePhase == 3 && elapsed >= 550) {
+    moveHead(0, 240, 700);
+  } else if (wakePhase == 4 && elapsed >= 1500) {
+    wakePhase = 0;
+    moveHead(0, kUpwardPitch);
+    scheduleIdleHeadTurn();
+    return;
+  } else {
+    return;
+  }
+  ++wakePhase;
+  wakePhaseAt = now;
+}
+
 void setPlaying(bool active) {
   if (playing != active) {
     playing = active;
@@ -112,7 +156,220 @@ void setPlaying(bool active) {
   }
 }
 
+bool allocateVoice(uint32_t byteCount, Print &reply) {
+  if (byteCount == 0 || byteCount > kMaxVoiceBytes || byteCount % sizeof(int16_t)) {
+    reply.println("VOICE ERROR invalid length");
+    return false;
+  }
+  voiceSamples = static_cast<int16_t *>(heap_caps_malloc(
+      byteCount, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (!voiceSamples) voiceSamples = static_cast<int16_t *>(malloc(byteCount));
+  if (!voiceSamples) {
+    reply.println("VOICE ERROR insufficient memory");
+    return false;
+  }
+  return true;
+}
+
+void releaseVoice() {
+  free(voiceSamples);
+  voiceSamples = nullptr;
+}
+
+bool playVoice(uint32_t byteCount, Print &reply) {
+  if (!M5.Speaker.begin() ||
+      !M5.Speaker.playRaw(voiceSamples, byteCount / sizeof(int16_t),
+                         kVoiceSampleRate, false, 1, kVoiceChannel, true)) {
+    releaseVoice();
+    reply.println("VOICE ERROR speaker playback failed");
+    return false;
+  }
+  reply.println("VOICE PLAYING");
+  return true;
+}
+
+void receiveVoice() {
+  if (voiceSamples || playing) {
+    Serial.println("VOICE BUSY");
+    return;
+  }
+
+  uint8_t lengthBytes[4];
+  Serial.println("VOICE LENGTH");
+  if (Serial.readBytes(lengthBytes, sizeof(lengthBytes)) != sizeof(lengthBytes)) {
+    Serial.println("VOICE ERROR length timeout");
+    return;
+  }
+  const uint32_t byteCount = wavUint32(lengthBytes);
+  if (!allocateVoice(byteCount, Serial)) return;
+
+  Serial.println("VOICE READY");
+  size_t received = 0;
+  auto *bytes = reinterpret_cast<uint8_t *>(voiceSamples);
+  while (received < byteCount) {
+    const size_t count = min(kVoiceChunkSize, size_t(byteCount - received));
+    if (Serial.readBytes(bytes + received, count) != count) {
+      releaseVoice();
+      Serial.printf("VOICE ERROR transfer timeout at %u bytes\n", unsigned(received));
+      return;
+    }
+    received += count;
+    if (received < byteCount) Serial.println("VOICE NEXT");
+  }
+  playVoice(byteCount, Serial);
+}
+
+void startWifi() {
+  Preferences preferences;
+  if (!preferences.begin("tetock-wifi", true)) return;
+  const String ssid = preferences.getString("ssid");
+  const String password = preferences.getString("password");
+  wifiToken = preferences.getString("token");
+  preferences.end();
+  if (ssid.isEmpty() || wifiToken.length() != kWifiTokenLength) return;
+
+  WiFi.mode(WIFI_STA);
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(ssid.c_str(), password.c_str());
+}
+
+void configureWifi() {
+  if (voiceSamples || playing) {
+    Serial.println("WIFI BUSY");
+    return;
+  }
+  Serial.println("WIFI LENGTH");
+  uint8_t lengths[2];
+  if (Serial.readBytes(lengths, sizeof(lengths)) != sizeof(lengths) ||
+      lengths[0] == 0 || lengths[0] > 32 || lengths[1] > 63) {
+    Serial.println("WIFI ERROR invalid credentials");
+    return;
+  }
+  char ssid[33] = {};
+  char password[64] = {};
+  char token[kWifiTokenLength + 1] = {};
+  Serial.println("WIFI READY");
+  if (Serial.readBytes(ssid, lengths[0]) != lengths[0] ||
+      Serial.readBytes(password, lengths[1]) != lengths[1] ||
+      Serial.readBytes(token, kWifiTokenLength) != kWifiTokenLength) {
+    Serial.println("WIFI ERROR transfer timeout");
+    return;
+  }
+
+  Preferences preferences;
+  if (!preferences.begin("tetock-wifi", false)) {
+    Serial.println("WIFI ERROR storage unavailable");
+    return;
+  }
+  const bool saved = preferences.putString("ssid", ssid) == lengths[0] &&
+      preferences.putString("password", password) == lengths[1] &&
+      preferences.putString("token", token) == kWifiTokenLength;
+  preferences.end();
+  if (!saved) {
+    Serial.println("WIFI ERROR credentials could not be saved");
+    return;
+  }
+
+  if (wifiListening) {
+    voiceServer.stop();
+    MDNS.end();
+    wifiListening = false;
+  }
+  WiFi.disconnect();
+  startWifi();
+  Serial.println("WIFI SAVED");
+}
+
+void updateWifi() {
+  if (WiFi.status() != WL_CONNECTED) {
+    if (wifiListening) {
+      voiceServer.stop();
+      MDNS.end();
+      wifiListening = false;
+    }
+    return;
+  }
+  if (!wifiListening) {
+    voiceServer.begin();
+    MDNS.begin("tetock-chan");
+    wifiListening = true;
+    Serial.printf("WIFI CONNECTED %s\n", WiFi.localIP().toString().c_str());
+  }
+
+  WiFiClient incoming = voiceServer.accept();
+  if (!incoming) return;
+  incoming.setTimeout(2000);
+  char token[kWifiTokenLength];
+  if (incoming.readBytes(token, sizeof(token)) != sizeof(token) ||
+      memcmp(token, wifiToken.c_str(), sizeof(token)) != 0) {
+    incoming.println("VOICE ERROR authentication");
+    incoming.stop();
+    return;
+  }
+
+  uint8_t operation;
+  if (incoming.readBytes(&operation, 1) != 1) {
+    incoming.println("VOICE ERROR operation timeout");
+    incoming.stop();
+    return;
+  }
+  if (operation == 'A') {
+    startWakeReaction();
+    incoming.println("WAKE OK");
+    incoming.stop();
+    return;
+  }
+  if (operation != 'V') {
+    incoming.println("VOICE ERROR unknown operation");
+    incoming.stop();
+    return;
+  }
+  if (voiceSamples || playing) {
+    incoming.println("VOICE BUSY");
+    incoming.stop();
+    return;
+  }
+  uint8_t lengthBytes[4];
+  incoming.println("VOICE LENGTH");
+  if (incoming.readBytes(lengthBytes, sizeof(lengthBytes)) != sizeof(lengthBytes)) {
+    incoming.println("VOICE ERROR length timeout");
+    incoming.stop();
+    return;
+  }
+
+  const uint32_t byteCount = wavUint32(lengthBytes);
+  if (!allocateVoice(byteCount, incoming)) {
+    incoming.stop();
+    return;
+  }
+  incoming.println("VOICE READY");
+  if (incoming.readBytes(reinterpret_cast<uint8_t *>(voiceSamples), byteCount) != byteCount) {
+    releaseVoice();
+    incoming.println("VOICE ERROR transfer timeout");
+    incoming.stop();
+    return;
+  }
+  if (playVoice(byteCount, incoming)) {
+    voiceClient = incoming;
+  } else {
+    incoming.stop();
+  }
+}
+
+void updateVoice() {
+  if (voiceSamples && !M5.Speaker.isPlaying(kVoiceChannel)) {
+    releaseVoice();
+    Serial.println("VOICE COMPLETE");
+    if (voiceClient) {
+      voiceClient.println("VOICE COMPLETE");
+      voiceClient.stop();
+    }
+  }
+}
+
 void startSong() {
+  if (voiceSamples) return;
   setPlaying(songSamples && M5.Speaker.begin() && M5.Speaker.playRaw(songSamples,
       songSampleCount, kSongSampleRate, false, 1, kMusicChannel, true));
   Serial.println(playing ? "Song playing from start" : "Song unavailable");
@@ -135,6 +392,7 @@ void startRedFill(uint32_t now) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTimeout(5000);
   M5StackChan.begin();
   M5StackChan.Motion.setAutoTorqueReleaseEnabled(false);
   M5StackChan.Motion.setTorqueEnabled(true);
@@ -150,6 +408,7 @@ void setup() {
   face.begin();
   scheduleIdleHeadTurn();
   lastExpressionAt = millis();
+  startWifi();
 }
 
 void loop() {
@@ -170,11 +429,21 @@ void loop() {
   }
 
   switch (command) {
+    case 'V': receiveVoice(); break;
+    case 'A': startWakeReaction(); break;
+    case 'W': configureWifi(); break;
+    case 'I':
+      Serial.printf("WIFI STATUS %s\n", WiFi.status() == WL_CONNECTED
+                    ? WiFi.localIP().toString().c_str() : "disconnected");
+      break;
     case 'R': startRedFill(now); break;
     case 'P':
     case 'L': startSong(); break;
     case 'S': stopSong(); break;
   }
+
+  updateVoice();
+  updateWifi();
 
   if (playing && !M5.Speaker.isPlaying(kMusicChannel)) {
     setPlaying(false);
@@ -205,7 +474,10 @@ void loop() {
     }
   }
   const uint32_t faceNow = millis();
-  if (playing) {
+  if (wakePhase) {
+    updateWakeReaction(faceNow);
+    if (playing) face.updateMusicNote(faceNow);
+  } else if (playing) {
     face.updateMusicNote(faceNow);
     if (faceNow - lastHeadTurnAt >= kHeadTurnIntervalMs) {
       lastHeadTurnAt = faceNow;
