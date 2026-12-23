@@ -565,6 +565,13 @@ void runAction(uint8_t operation, Print &reply) {
     case 'R':
       startRedFill(millis());
       break;
+    case 'D':
+      filling = false;
+      nextPixel = 0;
+      pixels.clear();
+      pixels.show();
+      Serial.println("Lights off");
+      break;
     case 'P':
       startSong();
       if (!playing) {
@@ -632,6 +639,7 @@ void loop() {
       break;
     case 'A':
     case 'R':
+    case 'D':
     case 'P':
     case 'S': runAction(command, Serial); break;
     case 'W': configureWifi(); break;

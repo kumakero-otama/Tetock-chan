@@ -25,6 +25,9 @@ WAKE_PHRASE = "テト さん"
 ACTIONS = {
     "ライト を つけ て": (b"R", "ライトをつける"),
     "ドリル を 光ら せ て": (b"R", "ドリルを光らせる"),
+    "ライト を 消し て": (b"D", "ライトを消す"),
+    "ライト 消し て": (b"D", "ライトを消す"),
+    "ドリル を 消し て": (b"D", "ドリルを消す"),
     "曲 かけ て": (b"P", "曲を再生"),
     "曲 を かけ て": (b"P", "曲を再生"),
     "曲 止め て": (b"S", "曲を停止"),
@@ -34,7 +37,7 @@ ACTIONS = {
 REJECT_PHRASES = [
     "瀬戸 さん", "手 と 足", "ちょっと 待っ て", "待っ て",
     "やめ て", "曲 変え て", "曲 を 変え て", "ドリル を 止め て",
-    "ライト を 消し て", "曲 つけ て",
+    "曲 つけ て",
 ]
 WAKE_GRAMMAR = (
     [WAKE_PHRASE, "[unk]"] + list(ACTIONS) + REJECT_PHRASES
@@ -102,6 +105,7 @@ def notify_usb(port_name, operation=b"A"):
         b"A": "WAKE OK",
         b"E": "ACTION OK",
         b"R": "Red fill started",
+        b"D": "Lights off",
         b"P": "Song playing from start",
         b"S": "Song stopped",
     }[operation]
