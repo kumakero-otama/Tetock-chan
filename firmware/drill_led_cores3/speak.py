@@ -25,7 +25,7 @@ def wait_for(port, expected, timeout):
         line = port.readline().decode("utf-8", errors="replace").strip()
         if line == expected:
             return
-        if line.startswith(("VOICE ERROR", "VOICE BUSY")):
+        if line.startswith(("VOICE ERROR", "VOICE BUSY", "ACTION ERROR")):
             raise RuntimeError(line)
     raise TimeoutError(f"Timed out waiting for {expected}")
 

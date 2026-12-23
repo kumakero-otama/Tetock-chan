@@ -314,14 +314,8 @@ void updateWifi() {
     incoming.stop();
     return;
   }
-  if (operation == 'A') {
-    startWakeReaction();
-    incoming.println("WAKE OK");
-    incoming.stop();
-    return;
-  }
   if (operation != 'V') {
-    incoming.println("VOICE ERROR unknown operation");
+    runAction(operation, incoming);
     incoming.stop();
     return;
   }
@@ -390,6 +384,33 @@ void startRedFill(uint32_t now) {
   Serial.println("Red fill started");
 }
 
+void runAction(uint8_t operation, Print &reply) {
+  switch (operation) {
+    case 'A':
+      startWakeReaction();
+      // The reaction itself writes the serial acknowledgement.
+      if (&reply != &Serial) reply.println("WAKE OK");
+      return;
+    case 'R':
+      startRedFill(millis());
+      break;
+    case 'P':
+      startSong();
+      if (!playing) {
+        reply.println("ACTION ERROR song unavailable or voice playing");
+        return;
+      }
+      break;
+    case 'S':
+      stopSong();
+      break;
+    default:
+      reply.println("ACTION ERROR unknown operation");
+      return;
+  }
+  reply.println("ACTION OK");
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(5000);
@@ -430,16 +451,16 @@ void loop() {
 
   switch (command) {
     case 'V': receiveVoice(); break;
-    case 'A': startWakeReaction(); break;
+    case 'A':
+    case 'R':
+    case 'P':
+    case 'S': runAction(command, Serial); break;
     case 'W': configureWifi(); break;
     case 'I':
       Serial.printf("WIFI STATUS %s\n", WiFi.status() == WL_CONNECTED
                     ? WiFi.localIP().toString().c_str() : "disconnected");
       break;
-    case 'R': startRedFill(now); break;
-    case 'P':
-    case 'L': startSong(); break;
-    case 'S': stopSong(); break;
+    case 'L': runAction('P', Serial); break;
   }
 
   updateVoice();

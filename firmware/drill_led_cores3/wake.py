@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Listen on the Mac microphone for テトさん and notify Tetock-chan."""
+"""Listen on the Mac microphone for テトさん and subsequent robot commands."""
 
 import argparse
-from contextlib import ExitStack
 import json
 from pathlib import Path
-from queue import Full, Queue
+from queue import Empty, Full, Queue
 import re
 import socket
 import time
 import unicodedata
 
 import serial
+from serial.tools import list_ports
 import sounddevice
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
@@ -19,51 +19,101 @@ from speak import CONFIG, WIFI_PORT, wait_for
 
 DEFAULT_MODEL = Path.home() / ".local/share/tetock-chan/models/vosk-model-small-ja-0.22"
 WAKE_WORD = "てとさん"
-COOLDOWN_SECONDS = 3
-# Include similar-sounding alternatives and unknown speech so the decoder can reject them.
-WAKE_GRAMMAR = ["テト さん", "瀬戸 さん", "手 と 足", "[unk]"]
+COMMAND_WINDOW_SECONDS = 10
+WAKE_PHRASE = "テト さん"
+# Include common confusable phrases so the decoder can reject them.
+ACTIONS = {
+    "ライト を つけ て": (b"R", "ライトをつける"),
+    "ドリル を 光ら せ て": (b"R", "ドリルを光らせる"),
+    "曲 かけ て": (b"P", "曲を再生"),
+    "曲 を かけ て": (b"P", "曲を再生"),
+    "曲 止め て": (b"S", "曲を停止"),
+    "曲 を 止め て": (b"S", "曲を停止"),
+    "止め て": (b"S", "曲を停止"),
+}
+REJECT_PHRASES = [
+    "瀬戸 さん", "手 と 足", "ちょっと 待っ て", "待っ て",
+    "やめ て", "曲 変え て", "曲 を 変え て", "ドリル を 止め て",
+    "ライト を 消し て", "曲 つけ て",
+]
+WAKE_GRAMMAR = (
+    [WAKE_PHRASE, "[unk]"] + list(ACTIONS) + REJECT_PHRASES
+    + [f"{WAKE_PHRASE} {phrase}" for phrase in list(ACTIONS) + REJECT_PHRASES]
+)
 
 
 def normalize(text):
-    text = unicodedata.normalize("NFKC", text).lower()
-    # Vosk's Japanese transcripts can include katakana and spaces between words.
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"^\s*(?:\[unk\]\s*)+", "", text)
     text = "".join(chr(ord(char) - 0x60) if "ァ" <= char <= "ヶ" else char for char in text)
     return re.sub(r"[\W_]+", "", text)
 
 
-class WakeDetector:
-    """Trigger once per utterance, with a cooldown between subsequent utterances."""
+COMMANDS = {normalize(phrase): action for phrase, action in ACTIONS.items()}
+
+
+class CommandSession:
+    """Recognize a wake word, then accept one command during a short window."""
 
     def __init__(self):
-        self.last_wake = float("-inf")
-        self.triggered = False
+        self.deadline = 0
+        self.wake_in_utterance = False
 
-    def process(self, text, final=False):
-        now = time.monotonic()
-        detected = not self.triggered and WAKE_WORD in normalize(text)
-        if detected:
-            self.triggered = True
-            detected = now - self.last_wake >= COOLDOWN_SECONDS
-            if detected:
-                self.last_wake = now
+    def process(self, text, final=False, now=None):
+        if now is None:
+            now = time.monotonic()
+        normalized = normalize(text)
+        operations = []
+        if normalized.startswith(WAKE_WORD) and not self.wake_in_utterance:
+            self.wake_in_utterance = True
+            self.deadline = now + COMMAND_WINDOW_SECONDS
+            operations.append((b"A", "テトさん：聞き取り開始"))
+
         if final:
-            self.triggered = False
-        return detected
+            if now < self.deadline:
+                command = normalized
+                if command.startswith(WAKE_WORD):
+                    command = command[len(WAKE_WORD):]
+                action = COMMANDS.get(command)
+                if action is not None:
+                    operations.append(action)
+                    self.deadline = 0
+            self.wake_in_utterance = False
+        return operations
 
 
-def notify_robot(host, token):
+def expected_reply(operation):
+    return "WAKE OK" if operation == b"A" else "ACTION OK"
+
+
+def notify_robot(host, token, operation=b"A"):
     with socket.create_connection((host, WIFI_PORT), timeout=3) as connection:
         connection.settimeout(3)
-        connection.sendall(token.encode("ascii") + b"A")
+        connection.sendall(token.encode("ascii") + operation)
         with connection.makefile("rb") as response:
             message = response.readline().decode("utf-8", errors="replace").strip()
-        if message != "WAKE OK":
-            raise RuntimeError(message or "No wake acknowledgement from Tetock-chan")
+        if message != expected_reply(operation):
+            raise RuntimeError(message or "No acknowledgement from Tetock-chan")
 
 
-def notify_usb(port):
-    port.write(b"A")
-    wait_for(port, "WAKE OK", 3)
+def notify_usb(port_name, operation=b"A"):
+    # The original serial status messages also work with older firmware.
+    expected = {
+        b"A": "WAKE OK",
+        b"R": "Red fill started",
+        b"P": "Song playing from start",
+        b"S": "Song stopped",
+    }[operation]
+    with serial.Serial(port_name, 115200, timeout=0.2, write_timeout=3) as port:
+        time.sleep(0.15)
+        port.reset_input_buffer()
+        port.write(operation)
+        wait_for(port, expected, 3)
+
+
+def find_usb_port():
+    candidates = [port.device for port in list_ports.comports() if "usbmodem" in port.device]
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def main():
@@ -72,10 +122,15 @@ def main():
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     transport = parser.add_mutually_exclusive_group()
     transport.add_argument("--host", help="Override the Wi-Fi device hostname or IP")
-    transport.add_argument("--port", help="Use a USB serial port instead of Wi-Fi")
+    transport.add_argument("--port", help="Use a specific USB serial port")
+    transport.add_argument("--usb", action="store_true", help="Use automatic USB detection, even while disconnected")
     args = parser.parse_args()
 
-    if not args.port:
+    use_usb = bool(args.port or args.usb or (
+        not args.host and (find_usb_port() or not CONFIG.exists())))
+    if not use_usb:
+        if not CONFIG.exists():
+            parser.error("Connect the robot via USB or configure Wi-Fi first.")
         config = json.loads(CONFIG.read_text())
         host = args.host or config["host"]
         token = config["token"]
@@ -87,11 +142,11 @@ def main():
     device = args.device
     if device is not None and device.isdecimal():
         device = int(device)
-    sample_rate = int(sounddevice.query_devices(device, "input")["default_samplerate"])
+    microphone = sounddevice.query_devices(device, "input")
+    sample_rate = int(microphone["default_samplerate"])
     recognizer = KaldiRecognizer(model, sample_rate, json.dumps(WAKE_GRAMMAR, ensure_ascii=False))
-    # Ask the decoder for stable partial words, rather than reacting to incomplete guesses.
     recognizer.SetPartialWords(True)
-    detector = WakeDetector()
+    detector = CommandSession()
     samples = Queue(maxsize=30)
 
     def on_audio(indata, frames, time_info, status):
@@ -100,31 +155,33 @@ def main():
         except Full:
             pass
 
-    print("Listening for テトさん. Press Ctrl-C to stop.", flush=True)
+    print(f"Microphone: {microphone['name']}", flush=True)
+    print(f"Connection: {args.port or 'USB auto-detection' if use_usb else host}", flush=True)
+    print("テトさんを待っています。Ctrl-Cで終了。", flush=True)
     try:
-        with ExitStack() as stack:
-            usb_port = None
-            if args.port:
-                usb_port = stack.enter_context(serial.Serial(args.port, 115200, timeout=0.2,
-                                                             write_timeout=3))
-                time.sleep(0.5)
-                usb_port.reset_input_buffer()
-            stack.enter_context(sounddevice.RawInputStream(
+        with sounddevice.RawInputStream(
                 device=device, samplerate=sample_rate, blocksize=sample_rate // 10,
-                channels=1, dtype="int16", callback=on_audio))
+                channels=1, dtype="int16", callback=on_audio):
             while True:
-                final = recognizer.AcceptWaveform(samples.get())
+                try:
+                    audio = samples.get(timeout=0.2)
+                except Empty:
+                    continue
+                final = recognizer.AcceptWaveform(audio)
                 result = json.loads(recognizer.Result() if final else recognizer.PartialResult())
                 text = result.get("text" if final else "partial", "")
-                if detector.process(text, final):
+                for operation, description in detector.process(text, final):
                     try:
-                        if usb_port is not None:
-                            notify_usb(usb_port)
+                        if use_usb:
+                            port_name = args.port or find_usb_port()
+                            if not port_name:
+                                raise RuntimeError("USB connection not found")
+                            notify_usb(port_name, operation)
                         else:
-                            notify_robot(host, token)
-                        print("テトさん: wake acknowledged", flush=True)
+                            notify_robot(host, token, operation)
+                        print(f"{description}：OK", flush=True)
                     except (OSError, RuntimeError) as error:
-                        print(f"Could not wake Tetock-chan: {error}", flush=True)
+                        print(f"{description}：送信失敗 {error}", flush=True)
     except KeyboardInterrupt:
         print("\nStopped.")
 
