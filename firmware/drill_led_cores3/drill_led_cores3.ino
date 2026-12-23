@@ -17,6 +17,8 @@ constexpr uint8_t kMusicChannel = 0;
 constexpr uint8_t kVoiceChannel = 1;
 constexpr uint32_t kVoiceSampleRate = 16000;
 constexpr size_t kVoiceChunkSize = 128;
+constexpr size_t kStreamBlockBytes = 8192;
+constexpr size_t kStreamBufferCount = 3;
 constexpr size_t kWifiTokenLength = 32;
 constexpr uint16_t kVoicePort = 8765;
 constexpr uint32_t kMaxVoiceBytes = kVoiceSampleRate * sizeof(int16_t) * 10;
@@ -219,6 +221,108 @@ void receiveVoice() {
   playVoice(byteCount, Serial);
 }
 
+void updateAnimations() {
+  const uint32_t now = millis();
+  if (filling && now - lastStepAt >= kStepIntervalMs) {
+    lastStepAt = now;
+    pixels.setPixelColor(nextPixel++, 255, 0, 0);
+    pixels.show();
+    if (nextPixel == kPixelCount) {
+      filling = false;
+      Serial.println("Red fill complete (140/140)");
+    }
+  }
+  const uint32_t faceNow = millis();
+  if (wakePhase) {
+    updateWakeReaction(faceNow);
+    if (playing) face.updateMusicNote(faceNow);
+  } else if (playing) {
+    face.updateMusicNote(faceNow);
+    if (faceNow - lastHeadTurnAt >= kHeadTurnIntervalMs) {
+      lastHeadTurnAt = faceNow;
+      headYawTarget = headYawTarget > 0 ? -kHeadTurn : kHeadTurn;
+      M5StackChan.Motion.moveYaw(headYawTarget, kHeadSpeed);
+    }
+  } else {
+    updateIdleHead(faceNow);
+    if (faceNow - lastExpressionAt >= kExpressionIntervalMs) {
+      face.changeExpression();
+      lastExpressionAt = millis();
+    }
+  }
+  face.updateGaze(faceNow);
+}
+
+void receiveVoiceStream(Stream &source, bool usb) {
+  if (voiceSamples || playing) {
+    source.println("VOICE BUSY");
+    return;
+  }
+
+  auto *buffers = static_cast<int16_t *>(malloc(kStreamBlockBytes * kStreamBufferCount));
+  if (!buffers || !M5.Speaker.begin()) {
+    free(buffers);
+    source.println("VOICE ERROR stream allocation or speaker failed");
+    return;
+  }
+
+  source.println("STREAM READY");
+  size_t blockIndex = 0;
+  bool success = true;
+  while (true) {
+    uint8_t header[4];
+    if (source.readBytes(header, sizeof(header)) != sizeof(header)) {
+      success = false;
+      break;
+    }
+    const uint32_t byteCount = wavUint32(header);
+    if (byteCount == 0) break;
+    if (byteCount > kStreamBlockBytes || byteCount % sizeof(int16_t)) {
+      success = false;
+      break;
+    }
+
+    // The speaker can reference two queued waveforms. A third buffer is
+    // always available for receiving the next block while those play.
+    while (M5.Speaker.isPlaying(kVoiceChannel) >= kStreamBufferCount - 1) {
+      M5.update();
+      updateAnimations();
+      delay(1);
+    }
+    int16_t *block = buffers + (blockIndex % kStreamBufferCount) *
+        (kStreamBlockBytes / sizeof(int16_t));
+    source.println("STREAM BLOCK");
+    size_t received = 0;
+    auto *bytes = reinterpret_cast<uint8_t *>(block);
+    while (received < byteCount) {
+      const size_t count = usb ? min(kVoiceChunkSize, size_t(byteCount - received))
+                              : size_t(byteCount - received);
+      if (source.readBytes(bytes + received, count) != count) {
+        success = false;
+        break;
+      }
+      received += count;
+      if (usb && received < byteCount) source.println("STREAM NEXT");
+    }
+    if (!success || !M5.Speaker.playRaw(block, byteCount / sizeof(int16_t),
+        kVoiceSampleRate, false, 1, kVoiceChannel, false)) {
+      success = false;
+      break;
+    }
+    ++blockIndex;
+    source.println("STREAM QUEUED");
+  }
+
+  // Keep all three buffers alive until the speaker releases them.
+  while (M5.Speaker.isPlaying(kVoiceChannel)) {
+    M5.update();
+    updateAnimations();
+    delay(1);
+  }
+  free(buffers);
+  source.println(success ? "STREAM COMPLETE" : "VOICE ERROR stream interrupted");
+}
+
 void startWifi() {
   Preferences preferences;
   if (!preferences.begin("tetock-wifi", true)) return;
@@ -311,6 +415,12 @@ void updateWifi() {
   uint8_t operation;
   if (incoming.readBytes(&operation, 1) != 1) {
     incoming.println("VOICE ERROR operation timeout");
+    incoming.stop();
+    return;
+  }
+  if (operation == 'T') {
+    incoming.setTimeout(5000);
+    receiveVoiceStream(incoming, false);
     incoming.stop();
     return;
   }
@@ -451,6 +561,7 @@ void loop() {
 
   switch (command) {
     case 'V': receiveVoice(); break;
+    case 'T': receiveVoiceStream(Serial, true); break;
     case 'A':
     case 'R':
     case 'P':
@@ -485,33 +596,6 @@ void loop() {
                   face.gazeX(), face.gazeY(), face.noteFrame());
   }
 
-  if (filling && now - lastStepAt >= kStepIntervalMs) {
-    lastStepAt = now;
-    pixels.setPixelColor(nextPixel++, 255, 0, 0);
-    pixels.show();
-    if (nextPixel == kPixelCount) {
-      filling = false;
-      Serial.println("Red fill complete (140/140)");
-    }
-  }
-  const uint32_t faceNow = millis();
-  if (wakePhase) {
-    updateWakeReaction(faceNow);
-    if (playing) face.updateMusicNote(faceNow);
-  } else if (playing) {
-    face.updateMusicNote(faceNow);
-    if (faceNow - lastHeadTurnAt >= kHeadTurnIntervalMs) {
-      lastHeadTurnAt = faceNow;
-      headYawTarget = headYawTarget > 0 ? -kHeadTurn : kHeadTurn;
-      M5StackChan.Motion.moveYaw(headYawTarget, kHeadSpeed);
-    }
-  } else {
-    updateIdleHead(faceNow);
-    if (faceNow - lastExpressionAt >= kExpressionIntervalMs) {
-      face.changeExpression();
-      lastExpressionAt = millis();
-    }
-  }
-  face.updateGaze(faceNow);
+  updateAnimations();
   delay(1);
 }
