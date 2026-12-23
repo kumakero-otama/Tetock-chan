@@ -154,6 +154,7 @@ class SpeechSession:
         self.debug = debug
         self.deadline = 0
         self.wake_in_utterance = False
+        self.subtitle_finished = False
 
     def observe_wake(self, text):
         # Only the completed utterance can open recording; partial guesses
@@ -169,16 +170,25 @@ class SpeechSession:
     def end_recording(self):
         self.deadline = 0
         self.robot.action(b"E")
+        self.subtitle_finished = True
         print("テトさん：聞き取り終了", flush=True)
 
     def expire(self):
         if self.deadline and time.monotonic() >= self.deadline:
             self.end_recording()
-            self.robot.subtitle("聞き取り終了")
+            try:
+                self.robot.subtitle("聞き取り終了")
+            finally:
+                self.finish_subtitle()
+
+    def finish_subtitle(self):
+        if self.subtitle_finished:
+            self.subtitle_finished = False
+            self.robot.action(b"F")
 
     def display_transcript(self, text, reliable=True):
         print(f"文字起こし: {text}", flush=True)
-        caption = text if reliable else "聞き取り不確か：" + (text or "もう一度話してね")
+        caption = ("あなた：" + text) if reliable else "聞き取り不確か：" + (text or "もう一度話してね")
         self.robot.subtitle(caption)
 
     def execute(self, command):
@@ -247,6 +257,7 @@ class SpeechSession:
             reply = self.chat.reply(transcript)
             if self.debug:
                 print(f"テトさん: {reply}", flush=True)
+            self.robot.subtitle("テト：" + reply)
             self.robot.speak(reply)
             print("テトさん：返答完了", flush=True)
             # Require a new wake word for the next turn. History stays in
@@ -256,6 +267,7 @@ class SpeechSession:
             time.sleep(0.25)
         finally:
             self.wake_in_utterance = False
+            self.finish_subtitle()
 
     @staticmethod
     def command_caption(command, with_wake):

@@ -19,6 +19,7 @@ constexpr uint8_t kCueChannel = 2;
 constexpr uint8_t kCueVolume = 64;
 constexpr uint32_t kBatteryIntervalMs = 2000;
 constexpr size_t kMaxSubtitleBytes = 512;
+constexpr uint32_t kSubtitleClearDelayMs = 3000;
 constexpr uint32_t kVoiceSampleRate = 16000;
 constexpr size_t kVoiceChunkSize = 128;
 constexpr size_t kStreamBlockBytes = 8192;
@@ -42,6 +43,8 @@ constexpr uint32_t kIdleHeadMaxMs = 10000;
 TetoFace face;
 uint32_t lastExpressionAt = 0;
 uint32_t lastBatteryAt = 0;
+uint32_t subtitleClearAt = 0;
+bool subtitleClearPending = false;
 Adafruit_NeoPixel pixels(kPixelCount, kDataPin, NEO_GRB + NEO_KHZ800);
 bool filling = false;
 uint16_t nextPixel = 0;
@@ -137,8 +140,13 @@ void updateBatteryStatus() {
   lastBatteryAt = millis();
 }
 
+void showSubtitle(const String &text) {
+  subtitleClearPending = false;
+  face.setSubtitle(text);
+}
+
 void startWakeReaction() {
-  face.setSubtitle("聞き取り中…");
+  showSubtitle("聞き取り中…");
   playRecordingCue(true);
   wakePhase = 1;
   wakePhaseAt = millis();
@@ -247,6 +255,10 @@ void receiveVoice() {
 void updateAnimations() {
   const uint32_t now = millis();
   if (now - lastBatteryAt >= kBatteryIntervalMs) updateBatteryStatus();
+  if (subtitleClearPending && static_cast<int32_t>(now - subtitleClearAt) >= 0) {
+    showSubtitle("");
+    Serial.println("SUBTITLE CLEARED");
+  }
   if (filling && now - lastStepAt >= kStepIntervalMs) {
     lastStepAt = now;
     pixels.setPixelColor(nextPixel++, 255, 0, 0);
@@ -371,7 +383,7 @@ void receiveSubtitle(Stream &source, bool usb) {
     received += count;
     if (usb && received < length) source.println("SUBTITLE NEXT");
   }
-  face.setSubtitle(String(text));
+  showSubtitle(String(text));
   source.println("SUBTITLE OK");
 }
 
@@ -559,8 +571,12 @@ void runAction(uint8_t operation, Print &reply) {
       if (&reply != &Serial) reply.println("WAKE OK");
       return;
     case 'E':
-      face.setSubtitle("認識中…");
+      showSubtitle("認識中…");
       playRecordingCue(false);
+      break;
+    case 'F':
+      subtitleClearAt = millis() + kSubtitleClearDelayMs;
+      subtitleClearPending = true;
       break;
     case 'R':
       startRedFill(millis());
@@ -632,7 +648,8 @@ void loop() {
     case 'V': receiveVoice(); break;
     case 'T': receiveVoiceStream(Serial, true); break;
     case 'C': receiveSubtitle(Serial, true); break;
-    case 'E': runAction(command, Serial); break;
+    case 'E':
+    case 'F': runAction(command, Serial); break;
     case 'B':
       Serial.printf("BATTERY %d%% charging=%d\n", int(M5.Power.getBatteryLevel()),
                     int(M5.Power.isCharging() == m5::Power_Class::is_charging));

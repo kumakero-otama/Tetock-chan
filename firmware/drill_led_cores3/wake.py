@@ -104,6 +104,7 @@ def notify_usb(port_name, operation=b"A"):
     expected = {
         b"A": "WAKE OK",
         b"E": "ACTION OK",
+        b"F": "ACTION OK",
         b"R": "Red fill started",
         b"D": "Lights off",
         b"P": "Song playing from start",
