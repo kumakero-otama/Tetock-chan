@@ -570,6 +570,11 @@ void runAction(uint8_t operation, Print &reply) {
       // The reaction itself writes the serial acknowledgement.
       if (&reply != &Serial) reply.println("WAKE OK");
       return;
+    case 'N':
+      // Keep the reply subtitle while waiting for a response.
+      subtitleClearPending = false;
+      playRecordingCue(true);
+      break;
     case 'E':
       showSubtitle("認識中…");
       playRecordingCue(false);
@@ -648,6 +653,7 @@ void loop() {
     case 'V': receiveVoice(); break;
     case 'T': receiveVoiceStream(Serial, true); break;
     case 'C': receiveSubtitle(Serial, true); break;
+    case 'N':
     case 'E':
     case 'F': runAction(command, Serial); break;
     case 'B':
