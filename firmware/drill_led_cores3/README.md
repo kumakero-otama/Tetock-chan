@@ -112,12 +112,15 @@ USBシリアルで `A` を送ると、ウェイクワード反応の動きだけ
 `talk.py` は限定語彙Voskで「テトさん」と既知の操作を検出し、自由な発話をWhisperで文字起こしします。
 確定した操作文を完全一致で照合し、対応する命令を本体に送ります。
 その他の発話はChatGPTにログイン済みのCodex CLIを非対話モードで呼び出し、
-VOICEPEAKを生成途中からストリーミング再生して返答します。会話履歴は実行中の直近数往復を保持し、
-返答後15秒間は続けて話せます。
+VOICEPEAKを生成途中からストリーミング再生して返答します。キャラクターは重音テト本人として設定し、
+卓上ロボットの身体を使った架空の体験談を話さないようにします。
+会話履歴は実行中の直近数往復を保持します。誤反応を減らすため、返答後は再び「テトさん」と呼びかけてください。
+確定したウェイクワードで録音開始音が鳴り、12秒以内に話し始めます。話し終わると録音終了音が鳴り、
+認識された日本語を画面下部の字幕に表示します。認識結果の信頼度が低いときは字幕で知らせ、LLMへの送信を控えます。
 
 ```sh
 .venv/bin/python -m pip install 'faster-whisper==1.2.1' webrtcvad-wheels
-.venv/bin/python -c 'from faster_whisper import WhisperModel; from pathlib import Path; WhisperModel("base", device="cpu", compute_type="int8", download_root=str(Path.home()/".local/share/tetock-chan/models/faster-whisper-base"))'
+.venv/bin/python -c 'from faster_whisper import WhisperModel; from pathlib import Path; WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", download_root=str(Path.home()/".local/share/tetock-chan/models/faster-whisper-large-v3-turbo"))'
 .venv/bin/python talk.py --usb --debug
 ```
 
@@ -126,3 +129,13 @@ VOICEPEAKを生成途中からストリーミング再生して返答します�
 
 macOSでは起動元のマイク許可が必要です。このMacでは、launchctlから起動したプロセスが無音の入力を受け取ったため、
 マイク許可のある前面のターミナルから実行しています。実行中はウェイクワードを待ち続けます。
+
+
+### 2026年12月23日の追加表示・認識改善
+
+- 左上にM5.Powerのバッテリー残量（％）と充電中のマークを表示。2秒ごとに更新。
+- 下部に認識した日本語の字幕を表示。長文は2行ごとにページ送り。
+- 録音開始・終了音を本体のスピーカーから出力。
+- 既定の雑談用STTは多言語Whisper large-v3-turbo（Apple SiliconではMPS float16）に変更。
+  固有名詞のヒント、信頼度の判定と、毎回のウェイクワード確認で誤反応を減らす。
+  小さいモデルを比較するときは `talk.py --whisper-model small --usb`。

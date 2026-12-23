@@ -26,6 +26,7 @@ class TetoFace {
   }
 
   void updateGaze(uint32_t now) {
+    updateSubtitle(now);
     if (static_cast<int32_t>(now - nextGazeAt_) < 0) {
       return;
     }
@@ -74,6 +75,25 @@ class TetoFace {
     }
   }
 
+  void setSubtitle(const String &text) {
+    if (subtitle_ == text) return;
+    subtitle_ = text;
+    subtitleOffset_ = 0;
+    redrawSubtitle();
+  }
+
+  void setBatteryStatus(int percent, bool charging) {
+    const int level = percent < 0 ? -1 : min(100, percent);
+    if (batteryPercent_ == level && charging_ == charging) return;
+    batteryPercent_ = level;
+    charging_ = charging;
+    auto &target = drawTarget();
+    target.startWrite();
+    drawBattery(target);
+    target.endWrite();
+    pushArea(0, 0, kBatteryWidth, kBatteryHeight);
+  }
+
   unsigned noteFrame() const { return noteFrame_; }
 
   unsigned expression() const { return expression_; }
@@ -83,6 +103,9 @@ class TetoFace {
  private:
   static constexpr int kWidth = 320;
   static constexpr int kHeight = 240;
+  static constexpr int kSubtitleTop = 200;
+  static constexpr int kBatteryWidth = 83;
+  static constexpr int kBatteryHeight = 20;
   static constexpr uint16_t kSkin = 0xff9a;
   static constexpr uint16_t kHair = 0xb066;
   static constexpr uint16_t kBlush = 0xeacf;
@@ -144,6 +167,15 @@ class TetoFace {
           {stemTop.x + height / 3, stemTop.y + height / 3}, radius, TFT_BLACK);
   }
 
+  void drawMusicNote(lgfx::LGFXBase &target) {
+    if (noteFrame_ == 1) {
+      drawNote(target, 287, 75, 31, -9);
+    } else if (noteFrame_ == 2) {
+      drawNote(target, 270, 67, 26, 8);
+      drawNote(target, 296, 80, 16, 4);
+    }
+  }
+
   void redrawMusicNote() {
     constexpr int left = 258;
     constexpr int top = 36;
@@ -158,12 +190,7 @@ class TetoFace {
         target.drawFastVLine(x, top, hairHeight, kHair);
       }
     }
-    if (noteFrame_ == 1) {
-      drawNote(target, 287, 75, 31, -9);
-    } else if (noteFrame_ == 2) {
-      drawNote(target, 270, 67, 26, 8);
-      drawNote(target, 296, 80, 16, 4);
-    }
+    drawMusicNote(target);
     target.endWrite();
     if (buffered_) {
       M5.Display.setClipRect(left, top, width, height);
@@ -198,6 +225,96 @@ class TetoFace {
     curve(target, {x + 4, 169}, {x + 8, 179}, {x + 12, 169}, 2, kBlush);
   }
 
+  void pushArea(int x, int y, int width, int height) {
+    if (!buffered_) return;
+    M5.Display.setClipRect(x, y, width, height);
+    canvas_.pushSprite(0, 0);
+    M5.Display.clearClipRect();
+  }
+
+  void drawBattery(lgfx::LGFXBase &target) {
+    target.fillRect(0, 0, kBatteryWidth, kBatteryHeight, kHair);
+    target.drawRoundRect(4, 5, 20, 11, 2, TFT_WHITE);
+    target.fillRect(24, 8, 2, 5, TFT_WHITE);
+    if (batteryPercent_ >= 0) {
+      target.fillRect(6, 7, (16 * batteryPercent_ + 50) / 100, 7,
+                      batteryPercent_ <= 15 ? TFT_YELLOW : TFT_WHITE);
+    }
+
+    target.setTextSize(1);
+    target.setTextDatum(lgfx::textdatum_t::top_left);
+    target.setFont(&lgfx::fonts::efontJA_12);
+    target.setTextColor(TFT_WHITE, kHair);
+    const String label = batteryPercent_ < 0 ? String("--%") : String(batteryPercent_) + "%";
+    target.drawString(label, 29, 4);
+
+    if (charging_) {
+      const int x = 31 + target.textWidth(label);
+      target.fillTriangle(x + 6, 3, x, 11, x + 5, 11, TFT_YELLOW);
+      target.fillTriangle(x + 9, 8, x + 3, 17, x + 4, 8, TFT_YELLOW);
+    }
+  }
+
+  // Find the next UTF-8 code point boundary (never split a Japanese character).
+  static unsigned nextCharacter(const String &text, unsigned offset) {
+    unsigned next = offset + 1;
+    while (next < text.length() && (uint8_t(text[next]) & 0xC0) == 0x80) ++next;
+    return next;
+  }
+
+  void redrawSubtitle() {
+    auto &target = drawTarget();
+    target.startWrite();
+    drawSubtitle(target);
+    target.endWrite();
+    pushArea(0, kSubtitleTop, kWidth, kHeight - kSubtitleTop);
+    subtitleChangeAt_ = millis() + 4000;
+  }
+
+  void updateSubtitle(uint32_t now) {
+    if (subtitleNextOffset_ >= subtitle_.length() ||
+        static_cast<int32_t>(now - subtitleChangeAt_) < 0) return;
+    subtitleOffset_ = subtitleNextOffset_;
+    redrawSubtitle();
+  }
+
+  void drawSubtitle(lgfx::LGFXBase &target) {
+    const int height = kHeight - kSubtitleTop;
+    target.fillRect(0, kSubtitleTop, kWidth, height,
+                    subtitle_.isEmpty() ? kSkin : TFT_BLACK);
+    if (subtitle_.isEmpty()) {
+      subtitleNextOffset_ = 0;
+      return;
+    }
+
+    constexpr int margin = 5;
+    constexpr int availableWidth = kWidth - margin * 2;
+    target.setTextSize(1);
+    target.setTextDatum(lgfx::textdatum_t::top_left);
+    target.setFont(&lgfx::fonts::efontJA_16);
+    target.setTextColor(TFT_WHITE, TFT_BLACK);
+
+    String lines[2];
+    unsigned offset = subtitleOffset_;
+    for (int row = 0; row < 2 && offset < subtitle_.length(); ++row) {
+      while (offset < subtitle_.length()) {
+        const unsigned next = nextCharacter(subtitle_, offset);
+        if (subtitle_[offset] == '\n') {
+          offset = next;
+          break;
+        }
+        const String character = subtitle_.substring(offset, next);
+        if (target.textWidth(lines[row] + character) > availableWidth) break;
+        lines[row] += character;
+        offset = next;
+      }
+    }
+    subtitleNextOffset_ = offset;
+    const int y = kSubtitleTop + (lines[1].isEmpty() ? 12 : 3);
+    target.drawString(lines[0], margin, y);
+    if (!lines[1].isEmpty()) target.drawString(lines[1], margin, y + 18);
+  }
+
   lgfx::LGFXBase &drawTarget() {
     return buffered_ ? static_cast<lgfx::LGFXBase &>(canvas_)
                      : static_cast<lgfx::LGFXBase &>(M5.Display);
@@ -216,6 +333,9 @@ class TetoFace {
       drawCheek(target, 57);
       drawCheek(target, 263);
     }
+    drawMusicNote(target);
+    drawBattery(target);
+    drawSubtitle(target);
     target.endWrite();
     if (buffered_) {
       canvas_.pushSprite(0, 0);
@@ -230,5 +350,11 @@ class TetoFace {
   bool saccadeInProgress_ = false;
   unsigned noteFrame_ = 0;
   uint32_t lastMusicFrameAt_ = 0;
+  String subtitle_;
+  unsigned subtitleOffset_ = 0;
+  unsigned subtitleNextOffset_ = 0;
+  uint32_t subtitleChangeAt_ = 0;
+  int batteryPercent_ = -1;
+  bool charging_ = false;
   unsigned expression_ = 0;  // Alternate eyes, mouth, and cheeks are bits 0, 1, and 2.
 };

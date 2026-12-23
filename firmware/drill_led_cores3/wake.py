@@ -100,6 +100,7 @@ def notify_usb(port_name, operation=b"A"):
     # The original serial status messages also work with older firmware.
     expected = {
         b"A": "WAKE OK",
+        b"E": "ACTION OK",
         b"R": "Red fill started",
         b"P": "Song playing from start",
         b"S": "Song stopped",

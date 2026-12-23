@@ -4,29 +4,34 @@
 import argparse
 import audioop
 from collections import deque
+from dataclasses import dataclass
 import json
 import re
 from pathlib import Path
 from queue import Empty, Full, Queue
 import subprocess
+import socket
+import struct
 import tempfile
 import threading
 import time
 import wave
 
 import numpy as np
+import serial
 import sounddevice
 import webrtcvad
 from faster_whisper import WhisperModel
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
-from speak import CONFIG, stream_synthesis, stream_usb, stream_wifi
-from wake import (COMMANDS, DEFAULT_MODEL, WAKE_GRAMMAR, WAKE_WORD,
+from speak import (CONFIG, WIFI_PORT, CHUNK_SIZE, wait_for,
+                   stream_synthesis, stream_usb, stream_wifi)
+from wake import (ACTIONS, COMMANDS, DEFAULT_MODEL, WAKE_GRAMMAR, WAKE_WORD,
                   normalize, find_usb_port, notify_usb, notify_robot)
 
 MODEL_ROOT = Path.home() / ".local/share/tetock-chan/models"
 CODEX = Path.home() / ".local/bin/codex"
-COMMAND_WINDOW = 15
+COMMAND_WINDOW = 12
 MAX_UTTERANCE_SECONDS = 20
 
 
@@ -51,6 +56,35 @@ class Robot:
         else:
             notify_robot(self.host, self.token, operation)
 
+    def subtitle(self, text):
+        data = text.encode("utf-8")[:512].decode("utf-8", errors="ignore").encode("utf-8")
+        if self.use_usb:
+            with serial.Serial(self.usb_port(), 115200, timeout=0.2, write_timeout=3) as port:
+                time.sleep(0.15)
+                port.reset_input_buffer()
+                port.write(b"C")
+                self._send_subtitle(data, port.write, port, True)
+        else:
+            with socket.create_connection((self.host, WIFI_PORT), timeout=3) as connection:
+                connection.settimeout(3)
+                connection.sendall(self.token.encode("ascii") + b"C")
+                with connection.makefile("rb") as reply:
+                    self._send_subtitle(data, connection.sendall, reply, False)
+
+    @staticmethod
+    def _send_subtitle(data, write, reply, usb):
+        wait_for(reply, "SUBTITLE LENGTH", 3)
+        write(struct.pack("<H", len(data)))
+        wait_for(reply, "SUBTITLE READY", 3)
+        if usb:
+            for offset in range(0, len(data), CHUNK_SIZE):
+                if offset:
+                    wait_for(reply, "SUBTITLE NEXT", 3)
+                write(data[offset:offset + CHUNK_SIZE])
+        elif data:
+            write(data)
+        wait_for(reply, "SUBTITLE OK", 3)
+
     def speak(self, text):
         with tempfile.TemporaryDirectory() as directory:
             blocks = stream_synthesis(text, Path(directory))
@@ -69,8 +103,12 @@ class ChatModel:
 
     def reply(self, text):
         prompt = (
-            "あなたは卓上ロボット『テトックちゃん』のテトさん。"
-            "日本語で、ユーザーと友達のように気軽に雑談してください。"
+            "あなたは広義のボカロキャラクター、重音テトとして話すテトさん。"
+            "重音テトそのものと話しているような、友達らしい自然な日本語で雑談してください。"
+            "自分を卓上ロボットや机の上にいる存在と設定しない。"
+            "鉛筆が転がるのを見たなど、物理的な場所や実際には観察していない出来事を体験談として創作しない。"
+            "わからないことは自然に質問したり、相手の話題に共感したりする。"
+            "本人の設定や楽曲について根拠のない具体的な事実を作らない。"
             "返答はVOICEPEAKで読み上げるため、短い1〜2文、100文字以内の自然な話し言葉のみ。"
             "Markdown・絵文字・説明用ラベルは使わない。個人情報やファイルにアクセスせず、"
             "コマンド実行・検索・各種ツールの利用も行わない。"
@@ -97,6 +135,12 @@ class ChatModel:
         return reply
 
 
+@dataclass
+class Transcript:
+    text: str
+    reliable: bool
+
+
 class SpeechSession:
     def __init__(self, robot, transcriber, chat, debug=False):
         self.robot = robot
@@ -107,86 +151,141 @@ class SpeechSession:
         self.wake_in_utterance = False
 
     def observe_wake(self, text):
-        if normalize(text).startswith(WAKE_WORD) and not self.wake_in_utterance:
+        # Only the completed utterance can open recording; partial guesses
+        # sometimes disappear later and must not start a conversation.
+        if normalize(text).startswith(WAKE_WORD):
             self.wake_in_utterance = True
-            self.deadline = time.monotonic() + COMMAND_WINDOW
-            self.robot.action(b"A")
-            print("テトさん：聞き取り開始", flush=True)
+
+    def start_recording(self):
+        self.robot.action(b"A")
+        self.deadline = time.monotonic() + COMMAND_WINDOW
+        print("テトさん：聞き取り開始", flush=True)
+
+    def end_recording(self):
+        self.deadline = 0
+        self.robot.action(b"E")
+        print("テトさん：聞き取り終了", flush=True)
+
+    def expire(self):
+        if self.deadline and time.monotonic() >= self.deadline:
+            self.end_recording()
+            self.robot.subtitle("聞き取り終了")
+
+    def display_transcript(self, text, reliable=True):
+        print(f"文字起こし: {text}", flush=True)
+        caption = text if reliable else "聞き取り不確か：" + (text or "もう一度話してね")
+        self.robot.subtitle(caption)
+
+    def execute(self, command):
+        operation, description = COMMANDS[command]
+        self.robot.action(operation)
+        print(f"{description}：OK", flush=True)
 
     def finish(self, command_transcript, pcm, sample_rate):
         try:
-            if not self.wake_in_utterance and time.monotonic() >= self.deadline:
-                return
-
-            # Restricted speech recognition handles the exact known commands
-            # using the full finalized transcript, never a partial match.
+            was_armed = bool(self.deadline)
             normalized = normalize(command_transcript)
-            command = normalized[len(WAKE_WORD):] if normalized.startswith(WAKE_WORD) else normalized
-            if command in COMMANDS:
-                if self.debug:
-                    print(f"文字起こし（操作）: {command_transcript}", flush=True)
-                operation, description = COMMANDS[command]
-                self.robot.action(operation)
-                print(f"{description}：OK", flush=True)
-                self.deadline = 0
-                return
-            if normalized == WAKE_WORD:
-                self.deadline = time.monotonic() + COMMAND_WINDOW
+            has_wake = normalized.startswith(WAKE_WORD)
+            command = normalized[len(WAKE_WORD):] if has_wake else normalized
+            if not was_armed and not self.wake_in_utterance and not has_wake:
                 return
 
-            # All other speech is transcribed without the limited Vosk vocabulary.
-            transcript = self.transcriber(pcm, sample_rate)
-            self.handle_transcript(transcript)
+            # A complete wake or exact command has a low-latency path.
+            if has_wake and (not command or command in COMMANDS):
+                self.start_recording()
+                time.sleep(0.20)
+                if not command:
+                    return
+                self.end_recording()
+                self.display_transcript(self.command_caption(command, True))
+                self.execute(command)
+                return
+
+            if was_armed and command in COMMANDS:
+                self.end_recording()
+                self.display_transcript(self.command_caption(command, False))
+                self.execute(command)
+                return
+
+            # For a separate command, signal recording end before doing STT.
+            if was_armed:
+                self.end_recording()
+
+            result = self.transcriber(pcm, sample_rate)
+            transcript = result.text
+            normalized = normalize(transcript)
+            if not was_armed:
+                # A constrained Vosk partial alone is insufficient for free
+                # conversation: confirm that Whisper also heard the wake word.
+                if not result.reliable or not normalized.startswith(WAKE_WORD):
+                    return
+                self.start_recording()
+                time.sleep(0.20)
+                if normalized == WAKE_WORD:
+                    return
+                self.end_recording()
+
+            self.display_transcript(transcript, result.reliable)
+            if not result.reliable or not normalized:
+                return
+            if normalized.startswith(WAKE_WORD):
+                transcript = re.sub(r"^\s*(?:テト|てと)\s*(?:さん|サン)[、。,.！!？?\s]*",
+                                    "", transcript, count=1)
+                normalized = normalize(transcript)
+            if not normalized:
+                return
+
+            if normalized in COMMANDS:
+                self.execute(normalized)
+                return
+
+            reply = self.chat.reply(transcript)
+            if self.debug:
+                print(f"テトさん: {reply}", flush=True)
+            self.robot.speak(reply)
+            print("テトさん：返答完了", flush=True)
+            # Require a new wake word for the next turn. History stays in
+            # memory, but background speech or the robot's voice cannot keep
+            # an open conversation indefinitely.
+            self.deadline = 0
+            time.sleep(0.25)
         finally:
             self.wake_in_utterance = False
 
-    def handle_transcript(self, transcript):
-        if self.debug:
-            print(f"文字起こし: {transcript}", flush=True)
-        normalized = normalize(transcript)
-        if normalized.startswith(WAKE_WORD):
-            if not self.wake_in_utterance:
-                self.observe_wake(transcript)
-            # Remove the visible wake phrase before replying.
-            transcript = re.sub(r"^\s*(?:テト|てと)\s*(?:さん|サン)[、。,.！!？?\s]*",
-                                "", transcript, count=1)
-            normalized = normalize(transcript)
-        if not normalized:
-            self.deadline = time.monotonic() + COMMAND_WINDOW
-            return
-        if time.monotonic() >= self.deadline:
-            return
-
-        if normalized in COMMANDS:
-            operation, description = COMMANDS[normalized]
-            self.robot.action(operation)
-            print(f"{description}：OK", flush=True)
-            self.deadline = 0
-            return
-
-        reply = self.chat.reply(transcript)
-        if self.debug:
-            print(f"テトさん: {reply}", flush=True)
-        self.robot.speak(reply)
-        print("テトさん：返答完了", flush=True)
-        # Continue the conversation naturally without having to repeat the wake word.
-        self.deadline = time.monotonic() + COMMAND_WINDOW
+    @staticmethod
+    def command_caption(command, with_wake):
+        # Use the recognized grammar's written Japanese (not the action label).
+        phrase = next(phrase.replace(" ", "") for phrase in ACTIONS
+                      if normalize(phrase) == command)
+        return ("テトさん、" if with_wake else "") + phrase
 
 
 def make_transcriber(model_name):
     cache = MODEL_ROOT / f"faster-whisper-{model_name}"
-    model = WhisperModel(model_name, device="cpu", compute_type="int8",
-                         download_root=str(cache), local_files_only=True)
+    try:
+        model = WhisperModel(model_name, device="mps", compute_type="float16",
+                             download_root=str(cache), local_files_only=True)
+    except (ValueError, RuntimeError) as error:
+        print(f"MPS unavailable ({type(error).__name__}); using CPU", flush=True)
+        model = WhisperModel(model_name, device="cpu", compute_type="int8",
+                             download_root=str(cache), local_files_only=True)
 
     def transcribe(pcm, sample_rate):
         if sample_rate != 16000:
             pcm, _ = audioop.ratecv(pcm, 2, 1, sample_rate, 16000, None)
         pcm = amplify_microphone(pcm)
         waveform = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        if not len(waveform) or audioop.max(pcm, 2) < 80:
+            return Transcript("", False)
         segments, _ = model.transcribe(
-            waveform, language="ja", beam_size=1, condition_on_previous_text=False,
-            initial_prompt="重音テト、テトさん。")
-        return "".join(segment.text for segment in segments).strip()
+            waveform, language="ja", beam_size=3, condition_on_previous_text=False,
+            initial_prompt="重音テト、テトさん、ボカロ、ドリル。")
+        segments = list(segments)
+        text = "".join(segment.text for segment in segments).strip()
+        reliable = bool(text and segments) and all(
+            segment.no_speech_prob < 0.6 and segment.avg_logprob >= -1.1
+            and segment.compression_ratio <= 2.4 for segment in segments)
+        return Transcript(text, reliable)
 
     return transcribe
 
@@ -261,6 +360,11 @@ def listen(session, model_path, device):
             try:
                 audio = samples.get(timeout=0.2)
             except Empty:
+                if not decoder.audio:
+                    try:
+                        session.expire()
+                    except (OSError, RuntimeError) as error:
+                        print(f"録音終了通知失敗: {error}", flush=True)
                 continue
             if sample_rate != 16000:
                 audio, conversion_state = audioop.ratecv(
@@ -273,6 +377,10 @@ def listen(session, model_path, device):
                 if not decoder.audio:
                     if not voiced:
                         pre_roll.append(frame)
+                        try:
+                            session.expire()
+                        except (OSError, RuntimeError) as error:
+                            print(f"録音終了通知失敗: {error}", flush=True)
                         continue
                     for earlier in pre_roll:
                         decoder.feed(earlier)
@@ -318,7 +426,7 @@ def main():
     transport.add_argument("--port")
     transport.add_argument("--host")
     parser.add_argument("--device")
-    parser.add_argument("--whisper-model", default="base")
+    parser.add_argument("--whisper-model", default="large-v3-turbo")
     parser.add_argument("--vosk-model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--wav", type=Path, help="Test with a recorded mono 16-bit PCM WAV")
     parser.add_argument("--debug", action="store_true", help="Print recognized speech and reply")

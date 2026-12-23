@@ -15,6 +15,9 @@ constexpr uint8_t kBrightness = 12;  // Out of 255.
 constexpr uint32_t kStepIntervalMs = 25;
 constexpr uint8_t kMusicChannel = 0;
 constexpr uint8_t kVoiceChannel = 1;
+constexpr uint8_t kCueChannel = 2;
+constexpr uint32_t kBatteryIntervalMs = 2000;
+constexpr size_t kMaxSubtitleBytes = 512;
 constexpr uint32_t kVoiceSampleRate = 16000;
 constexpr size_t kVoiceChunkSize = 128;
 constexpr size_t kStreamBlockBytes = 8192;
@@ -37,6 +40,7 @@ constexpr uint32_t kIdleHeadMaxMs = 10000;
 
 TetoFace face;
 uint32_t lastExpressionAt = 0;
+uint32_t lastBatteryAt = 0;
 Adafruit_NeoPixel pixels(kPixelCount, kDataPin, NEO_GRB + NEO_KHZ800);
 bool filling = false;
 uint16_t nextPixel = 0;
@@ -116,7 +120,24 @@ void updateIdleHead(uint32_t now) {
   scheduleIdleHeadTurn();
 }
 
+void playRecordingCue(bool started) {
+  if (!M5.Speaker.begin()) return;
+  const float first = started ? 880.0f : 1320.0f;
+  const float second = started ? 1320.0f : 880.0f;
+  M5.Speaker.tone(first, 65, kCueChannel, true);
+  M5.Speaker.tone(second, 95, kCueChannel, false);
+}
+
+void updateBatteryStatus() {
+  int percent = M5.Power.getBatteryLevel();
+  bool charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
+  face.setBatteryStatus(percent, charging);
+  lastBatteryAt = millis();
+}
+
 void startWakeReaction() {
+  face.setSubtitle("聞き取り中…");
+  playRecordingCue(true);
   wakePhase = 1;
   wakePhaseAt = millis();
   moveHead(0, 240, 700);
@@ -223,6 +244,7 @@ void receiveVoice() {
 
 void updateAnimations() {
   const uint32_t now = millis();
+  if (now - lastBatteryAt >= kBatteryIntervalMs) updateBatteryStatus();
   if (filling && now - lastStepAt >= kStepIntervalMs) {
     lastStepAt = now;
     pixels.setPixelColor(nextPixel++, 255, 0, 0);
@@ -323,6 +345,34 @@ void receiveVoiceStream(Stream &source, bool usb) {
   source.println(success ? "STREAM COMPLETE" : "VOICE ERROR stream interrupted");
 }
 
+void receiveSubtitle(Stream &source, bool usb) {
+  uint8_t header[2];
+  source.println("SUBTITLE LENGTH");
+  if (source.readBytes(header, sizeof(header)) != sizeof(header)) {
+    source.println("ACTION ERROR subtitle length timeout");
+    return;
+  }
+  const size_t length = size_t(header[0]) | (size_t(header[1]) << 8);
+  if (length > kMaxSubtitleBytes) {
+    source.println("ACTION ERROR subtitle too long");
+    return;
+  }
+  char text[kMaxSubtitleBytes + 1] = {};
+  source.println("SUBTITLE READY");
+  size_t received = 0;
+  while (received < length) {
+    const size_t count = usb ? min(kVoiceChunkSize, length - received) : length - received;
+    if (source.readBytes(text + received, count) != count) {
+      source.println("ACTION ERROR subtitle transfer timeout");
+      return;
+    }
+    received += count;
+    if (usb && received < length) source.println("SUBTITLE NEXT");
+  }
+  face.setSubtitle(String(text));
+  source.println("SUBTITLE OK");
+}
+
 void startWifi() {
   Preferences preferences;
   if (!preferences.begin("tetock-wifi", true)) return;
@@ -418,6 +468,11 @@ void updateWifi() {
     incoming.stop();
     return;
   }
+  if (operation == 'C') {
+    receiveSubtitle(incoming, false);
+    incoming.stop();
+    return;
+  }
   if (operation == 'T') {
     incoming.setTimeout(5000);
     receiveVoiceStream(incoming, false);
@@ -501,6 +556,10 @@ void runAction(uint8_t operation, Print &reply) {
       // The reaction itself writes the serial acknowledgement.
       if (&reply != &Serial) reply.println("WAKE OK");
       return;
+    case 'E':
+      face.setSubtitle("認識中…");
+      playRecordingCue(false);
+      break;
     case 'R':
       startRedFill(millis());
       break;
@@ -537,6 +596,7 @@ void setup() {
 
   M5.Display.setRotation(1);
   face.begin();
+  updateBatteryStatus();
   scheduleIdleHeadTurn();
   lastExpressionAt = millis();
   startWifi();
@@ -562,6 +622,12 @@ void loop() {
   switch (command) {
     case 'V': receiveVoice(); break;
     case 'T': receiveVoiceStream(Serial, true); break;
+    case 'C': receiveSubtitle(Serial, true); break;
+    case 'E': runAction(command, Serial); break;
+    case 'B':
+      Serial.printf("BATTERY %d%% charging=%d\n", int(M5.Power.getBatteryLevel()),
+                    int(M5.Power.isCharging() == m5::Power_Class::is_charging));
+      break;
     case 'A':
     case 'R':
     case 'P':
