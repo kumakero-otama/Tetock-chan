@@ -16,6 +16,7 @@ constexpr uint32_t kStepIntervalMs = 25;
 constexpr uint8_t kMusicChannel = 0;
 constexpr uint8_t kVoiceChannel = 1;
 constexpr uint8_t kCueChannel = 2;
+constexpr uint8_t kCueVolume = 64;
 constexpr uint32_t kBatteryIntervalMs = 2000;
 constexpr size_t kMaxSubtitleBytes = 512;
 constexpr uint32_t kVoiceSampleRate = 16000;
@@ -122,8 +123,9 @@ void updateIdleHead(uint32_t now) {
 
 void playRecordingCue(bool started) {
   if (!M5.Speaker.begin()) return;
-  const float first = started ? 880.0f : 1320.0f;
-  const float second = started ? 1320.0f : 880.0f;
+  M5.Speaker.setChannelVolume(kCueChannel, kCueVolume);
+  const float first = started ? 440.0f : 587.33f;
+  const float second = started ? 587.33f : 440.0f;
   M5.Speaker.tone(first, 65, kCueChannel, true);
   M5.Speaker.tone(second, 95, kCueChannel, false);
 }
