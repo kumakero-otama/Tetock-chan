@@ -106,3 +106,20 @@ USBシリアルで `A` を送ると、ウェイクワード反応の動きだけ
 - 「曲止めて」「曲を止めて」「止めて」：再生停止
 
 命令を1回実行するとウェイクワードの待受に戻ります。
+
+### 自由な雑談（Mac側の試作）
+
+`talk.py` は限定語彙Voskで「テトさん」と既知の操作を検出し、自由な発話をWhisperで文字起こしします。
+確定した操作文を完全一致で照合し、対応する命令を本体に送ります。
+その他の発話はChatGPTにログイン済みのCodex CLIを非対話モードで呼び出し、
+VOICEPEAKを生成途中からストリーミング再生して返答します。会話履歴は実行中の直近数往復を保持し、
+返答後15秒間は続けて話せます。
+
+```sh
+.venv/bin/python -m pip install 'faster-whisper==1.2.1' webrtcvad-wheels
+.venv/bin/python -c 'from faster_whisper import WhisperModel; from pathlib import Path; WhisperModel("base", device="cpu", compute_type="int8", download_root=str(Path.home()/".local/share/tetock-chan/models/faster-whisper-base"))'
+.venv/bin/python talk.py --usb --debug
+```
+
+`--debug` を指定すると文字起こしと返答が表示されます。先にUSB待受の `wake.py` を停止してから起動します。
+`--host` で設定済みのWi-Fi本体を指定する方法、`--wav` で録音済み音声を使う実験も用意しています。
