@@ -181,6 +181,7 @@ def make_transcriber(model_name):
     def transcribe(pcm, sample_rate):
         if sample_rate != 16000:
             pcm, _ = audioop.ratecv(pcm, 2, 1, sample_rate, 16000, None)
+        pcm = amplify_microphone(pcm)
         waveform = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         segments, _ = model.transcribe(
             waveform, language="ja", beam_size=1, condition_on_previous_text=False,
@@ -188,6 +189,14 @@ def make_transcriber(model_name):
         return "".join(segment.text for segment in segments).strip()
 
     return transcribe
+
+
+def amplify_microphone(pcm):
+    if not pcm:
+        return pcm
+    peak = audioop.max(pcm, 2)
+    gain = min(4.0, 24000 / max(peak, 1))
+    return audioop.mul(pcm, 2, max(1.0, gain))
 
 
 class UtteranceDecoder:
@@ -203,7 +212,7 @@ class UtteranceDecoder:
 
     def feed(self, block):
         self.audio.extend(block)
-        final = self.recognizer.AcceptWaveform(block)
+        final = self.recognizer.AcceptWaveform(amplify_microphone(block))
         result = json.loads(self.recognizer.Result() if final else self.recognizer.PartialResult())
         text = result.get("text" if final else "partial", "")
         if final and text:
@@ -227,7 +236,7 @@ def listen(session, model_path, device):
     microphone = sounddevice.query_devices(device, "input")
     sample_rate = int(microphone["default_samplerate"])
     decoder = UtteranceDecoder(model, session)
-    vad = webrtcvad.Vad(2)
+    vad = webrtcvad.Vad(1)
     samples = Queue(maxsize=50)
     busy = threading.Event()
     pre_roll = deque(maxlen=15)
